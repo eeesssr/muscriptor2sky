@@ -1,5 +1,9 @@
 # muscriptor2sky
 
+[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
+[![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 把 MIDI 文件转成光遇 15 键琴谱,输出 SkyStudio 能直接读的 `.txt` 格式。也支持反向转换,把琴谱还原成 MIDI。
 
 这个工具接受任何标准 MIDI 文件——DAW 导出的、手写的、MuScriptor/MT3 转谱的都可以。生成的琴谱能被 SkyStudio 和各种光遇弹琴工具直接使用。
@@ -49,18 +53,34 @@
 
 ## 安装
 
-需要 Python 3.8+。克隆后直接用:
+需要 Python 3.8+，零第三方依赖。
+
+**从 PyPI 安装（推荐）**:
+
+```bash
+pip install muscriptor2sky
+```
+
+装完直接用:
+
+```bash
+muscriptor2sky song.mid
+```
+
+**从源码安装（开发用）**:
 
 ```bash
 git clone https://github.com/eeesssr/muscriptor2sky.git
 cd muscriptor2sky
+pip install -e .
 ```
 
-或者装成命令行工具:
+**不装也能跑**（克隆后直接调用）:
 
 ```bash
-pip install -e .
-muscriptor2sky --help
+git clone https://github.com/eeesssr/muscriptor2sky.git
+cd muscriptor2sky
+python -m muscriptor2sky song.mid
 ```
 
 ---
