@@ -35,6 +35,7 @@
 |---|---|
 | `index.html` | 页面本体（HTML + CSS + JS 全在一个文件里，无外部依赖） |
 | `sky-core.js` | 转换核心，是 `core.py` 的 1:1 JavaScript 移植 |
+| `sky-render.js` | 图片导出，是 `render.py` 的 JavaScript 移植（Canvas 绘制） |
 | `sw.js` | Service Worker，负责离线缓存 |
 | `manifest.webmanifest` | PWA 清单 |
 | `API.md` | 核心的接口契约 |
@@ -52,6 +53,23 @@
 - `web/tests/core.test.js` 用 Node 内置 test runner 逐字节比对，237 项全部通过
 
 所以你在网页上得到的谱面，和本地跑命令行得到的是完全一样的文件。
+
+## 导出图片
+
+转完之后除了下载 `.txt`，还能直接导出图片 —— 手机相册就能看，
+不用装 SkyStudio，也不用截图。
+
+两种版式：
+
+- **键位谱**：每个时刻一个 5×3 方格，亮格就是要按的键。
+  5×3 就是游戏里 15 键乐器的真实排布，不用认简谱也能照着弹。
+- **数字谱**：竖排简谱数字 `1-7 / 1'-7' / 1''`。
+
+长曲子会按每张 8 行自动拆开，避免一张图太高被相册压缩。
+
+`sky-render.js` 是 `render.py` 的移植。PNG 没法逐字节比对，但**布局算法**
+照搬 Python 版 —— `web/tests/render.test.js` 里有一组断言，直接比对
+「同样输入下 JS 算出的画布尺寸必须等于 Python 版」。
 
 ## 用命令行
 

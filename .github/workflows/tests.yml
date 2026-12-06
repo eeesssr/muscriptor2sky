@@ -62,4 +62,4 @@ jobs:
       # （Node 24 实测；Node 20/22 也有同样的路径解析行为）
       # 显式文件路径在 20/22/24 上行为一致，也不依赖自动发现规则。
       - name: node --test
-        run: node --test web/tests/core.test.js
+        run: node --test web/tests/core.test.js web/tests/render.test.js

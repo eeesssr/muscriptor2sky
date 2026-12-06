@@ -41,7 +41,7 @@
 
 1. 把 `.mid` 文件拖进虚线框(手机上是点一下选文件)
 2. 点「转换」
-3. 点「下载 .txt」
+3. 点「下载 .txt」—— 也可以点「生成图片」直接存到相册
 
 > **隐私**:所有计算都在你的浏览器里完成。文件不会离开你的设备,
 > 也不会产生任何网络请求。这不是承诺,是架构决定的 —— 页面没有任何上传代码。
@@ -50,6 +50,10 @@
 
 网页版和命令行版跑的是同一套算法。`web/sky-core.js` 是 `core.py` 的逐字节移植,
 由 109 个基准夹具用例保证两者输出完全一致(见 [web/API.md](web/API.md))。
+
+网页版也能**导出图片**:转完之后点「生成图片」,键位谱/数字谱任选,
+长曲子自动按每张 8 行拆开。这部分是 `web/sky-render.js`,移植自 `render.py`,
+布局算法与命令行版一致(有断言比对画布尺寸)。
 
 ---
 
@@ -421,6 +425,13 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 - Pillow 是**可选依赖**(`pip install "muscriptor2sky[image]"`),核心转换仍零依赖
 - 新增 22 个测试;总计 77 个 Python 用例 + 237 个 JS 用例
 
+### 网页版 1.6.0_web(不计入主仓库版本)
+- 网页版新增**图片导出**:转完直接点「生成图片」,键位谱/数字谱任选
+- `web/sky-render.js` 是 `render.py` 的 Canvas 移植,布局算法与命令行版一致
+- 长曲自动按每张 8 行拆开,发相册不会被压缩
+- 新增 `web/tests/render.test.js`(26 个用例),含「画布尺寸必须等于 Python 版」的断言
+- 新增 `web/tests/browser-check.js`:用 Chrome DevTools 协议验证真实绘制
+
 ### 网页版 1.5.0_web(不计入主仓库版本)
 - 新增纯前端网页版:浏览器内完成转换,文件不上传,支持手机与离线(PWA)
 - `web/sky-core.js` 是 `core.py` 的 1:1 JavaScript 移植,与命令行版逐字节等价
@@ -429,7 +440,7 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 - 命令行行为完全不变
 
 > **关于版本号**:网页版只是同一套算法的另一个入口,**不算主仓库的功能更新**,
-> 所以它有自己的编号 `1.5.0_web`,与 Python 包的版本号分开走。
+> 所以它有自己的编号(`1.6.0_web`),与 Python 包的版本号分开走。
 > 主仓库当前版本是 v1.6.0。
 >
 > 另外,早期自适应定调实验版曾占用过 v1.5.0 / v1.5.1 的 tag,
@@ -482,8 +493,12 @@ python run_tests.py
 pip install pytest && pytest
 
 # 网页版与命令行版的逐字节一致性测试
-python tools/gen_fixtures.py     # 用 Python 生成基准夹具
-node --test web/tests/           # JS 实现必须全部通过
+python tools/gen_fixtures.py                  # 用 Python 生成基准夹具
+node --test web/tests/core.test.js            # JS 核心必须全部通过（逐字节）
+
+# 网页版图片导出
+node --test web/tests/render.test.js          # 布局算法（含与 Python 版的尺寸比对）
+node web/tests/browser-check.js               # 真实浏览器绘制（需本机 Chrome）
 ```
 
 测试覆盖:音高映射、键位约定、MIDI 解析、黑键吸附、复音限制、主旋律保留、编码、往返一致性、图片导出。

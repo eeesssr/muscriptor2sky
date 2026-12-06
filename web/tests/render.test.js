@@ -1,0 +1,223 @@
+/*!
+ * sky-render 的单元测试
+ * ======================
+ *
+ * 只测纯计算部分（buildGrid / plan）—— 那部分不碰 canvas，能在 Node 里跑。
+ * 真正画图的 drawPage 需要浏览器，由 web/tests/browser.test.js 覆盖
+ * （跑法见 README）。
+ *
+ * 布局数值必须和 Python 版 muscriptor2sky/render.py 一致，
+ * 否则同一个谱面在网页版和命令行版会排得不一样。
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+
+const R = require(path.join(__dirname, '..', 'sky-render.js'));
+
+function song(notes, bpm, name) {
+  return {
+    name: name || 't',
+    author: '',
+    bpm: bpm === undefined ? 300 : bpm,
+    bitsPerPage: 16,
+    pitchLevel: 0,
+    notes: notes
+  };
+}
+
+function n(time, key) { return [time, 1, key]; }
+
+function series(count, stepMs) {
+  const out = [];
+  for (let i = 0; i < count; i++) out.push(n(i * stepMs, i % 15));
+  return out;
+}
+
+// ------------------------------------------------------------ 网格
+
+test('gcd / gcdList', () => {
+  assert.strictEqual(R.gcd(12, 18), 6);
+  assert.strictEqual(R.gcd(0, 7), 7);
+  assert.strictEqual(R.gcd(-8, 12), 4);
+  assert.strictEqual(R.gcdList([188, 376, 564]), 188);
+  assert.strictEqual(R.gcdList([]), 0);
+});
+
+test('pyRound 是 half-to-even，和 Python round() 一致', () => {
+  assert.strictEqual(R.pyRound(0.5), 0);
+  assert.strictEqual(R.pyRound(1.5), 2);
+  assert.strictEqual(R.pyRound(2.5), 2);
+  assert.strictEqual(R.pyRound(3.5), 4);
+  assert.strictEqual(R.pyRound(2.4), 2);
+  assert.strictEqual(R.pyRound(2.6), 3);
+});
+
+test('最小格取时间戳整数 gcd，不走 60000/bpm 浮点', () => {
+  // bpm=319.1489361702128 时 60000/bpm = 188.0877...，但谱面里一拍就是 188ms
+  const bpm = 319.1489361702128;
+  const g = R.buildGrid(song(series(40, 188), bpm));
+  assert.strictEqual(g.cellMs, 188);
+  assert.strictEqual(g.cellsPerBeat, 1);
+  assert.strictEqual(g.totalCols, 40);
+});
+
+test('检测十六分音符', () => {
+  const g = R.buildGrid(song(series(16, 50), 300));   // 一拍 200ms，1/4 拍 = 50ms
+  assert.strictEqual(g.cellMs, 50);
+  assert.strictEqual(g.cellsPerBeat, 4);
+});
+
+test('同一时间点的多个音落在同一列', () => {
+  const g = R.buildGrid(song([n(0, 0), n(0, 4), n(0, 8), n(400, 2)], 300));
+  assert.strictEqual(g.totalCols, 2);
+  assert.deepStrictEqual(g.columns[0], [0, 4, 8]);
+  assert.deepStrictEqual(g.columns[1], [2]);
+  assert.strictEqual(g.maxChord, 3);
+});
+
+test('同列同键去重', () => {
+  const g = R.buildGrid(song([n(0, 5), n(0, 5), n(0, 5)], 300));
+  assert.deepStrictEqual(g.columns[0], [5]);
+  assert.strictEqual(g.maxChord, 1);
+});
+
+test('空谱面抛错', () => {
+  assert.throws(() => R.buildGrid(song([])), /音符/);
+});
+
+test('时长按首尾差算', () => {
+  const g = R.buildGrid(song([n(1000, 0), n(5000, 1)], 300));
+  assert.strictEqual(g.durationMs, 4000);
+});
+
+test('病态细分被收紧到 1/16 拍', () => {
+  const g = R.buildGrid(song(series(20, 7), 120));   // 一拍 500ms，1/16 = 31.25ms
+  assert.ok(g.cellMs >= 500 / 16);
+});
+
+// ------------------------------------------------------------ 版式
+
+test('默认每行列数：键位谱比数字谱少', () => {
+  assert.ok(R.defaultColsPerRow('keys') < R.defaultColsPerRow('numbers'));
+  assert.strictEqual(R.defaultColsPerRow('keys'), 16);
+  assert.strictEqual(R.defaultColsPerRow('numbers'), 32);
+});
+
+test('plan 尺寸与 Python 版一致（键位谱 scale=1）', () => {
+  const P = R.plan(song(series(400, 400), 300),
+                   { mode: 'keys', scale: 1, maxRows: 6, colsPerRow: 16 });
+  assert.strictEqual(P.width, 1006);
+  assert.strictEqual(P.height, 374);
+  assert.strictEqual(P.pageCount, 5);
+});
+
+test('plan 尺寸与 Python 版一致（数字谱 scale=1）', () => {
+  const P = R.plan(song(series(400, 400), 300),
+                   { mode: 'numbers', scale: 1, maxRows: 6, colsPerRow: 16 });
+  assert.strictEqual(P.width, 642);
+  assert.strictEqual(P.height, 322);
+  assert.strictEqual(P.pageCount, 5);
+});
+
+test('plan 尺寸与 Python 版一致（键位谱 scale=2）', () => {
+  const P = R.plan(song(series(400, 400), 300),
+                   { mode: 'keys', scale: 2, maxRows: 6, colsPerRow: 16 });
+  assert.strictEqual(P.width, 2012);
+  assert.strictEqual(P.height, 748);
+});
+
+test('缩放线性影响尺寸', () => {
+  const a = R.plan(song(series(8, 400), 300), { scale: 1 });
+  const b = R.plan(song(series(8, 400), 300), { scale: 2 });
+  assert.ok(b.width > a.width);
+  assert.ok(b.height > a.height);
+});
+
+test('每页高度只按本页行算，不是整首', () => {
+  const s = song(series(400, 400), 300);
+  const one = R.plan(s, { maxRows: 1, scale: 1 });
+  const many = R.plan(s, { maxRows: 20, scale: 1 });
+  assert.ok(one.pageCount > 1);
+  assert.ok(one.height < many.height, '每页 1 行应比每页 20 行矮');
+});
+
+test('拆页后总容量覆盖全部列，不丢音', () => {
+  const s = song(series(200, 400), 300);
+  const P = R.plan(s, { maxRows: 3, scale: 1 });
+  const capacity = P.pageCount * P.rowsPerPage * P.colsPerRow;
+  assert.ok(capacity >= P.totalCols);
+});
+
+test('数字谱行高按每行实际复音算', () => {
+  // 第一行有一个 5 音和弦，其余全是单音
+  const notes = [];
+  for (let k = 0; k < 5; k++) notes.push(n(0, k));
+  for (let i = 1; i < 64; i++) notes.push(n(i * 400, i % 15));
+  const P = R.plan(song(notes, 300), { mode: 'numbers', scale: 1, colsPerRow: 16 });
+  const tall = P.rowHeights[0];
+  const short = P.rowHeights[1];
+  assert.ok(tall > short, '有大和弦的那行应该更高');
+});
+
+test('关掉 meta 后图变矮', () => {
+  const s = song(series(8, 400), 300);
+  const full = R.plan(s, { meta: true, legend: true, scale: 1 });
+  const bare = R.plan(s, { meta: false, legend: false, scale: 1 });
+  assert.ok(bare.height < full.height);
+  assert.strictEqual(bare.width, full.width);
+});
+
+test('单音谱面是最小边界', () => {
+  const P = R.plan(song([n(0, 0)], 300), { scale: 1 });
+  assert.ok(P.width > 0);
+  assert.ok(P.height > 0);
+  assert.strictEqual(P.pageCount, 1);
+});
+
+test('15 键全按不崩', () => {
+  const notes = [];
+  for (let k = 0; k < 15; k++) notes.push(n(0, k));
+  const P = R.plan(song(notes, 300), { mode: 'numbers', scale: 1 });
+  assert.strictEqual(P.pageCount, 1);
+  assert.strictEqual(P.grid.maxChord, 15);
+});
+
+test('normalizeOpts 给默认值', () => {
+  const o = R.normalizeOpts();
+  assert.strictEqual(o.mode, 'keys');
+  assert.strictEqual(o.scale, 2);
+  assert.strictEqual(o.light, false);
+  assert.strictEqual(o.beatsPerBar, 4);
+  assert.strictEqual(o.legend, true);
+});
+
+test('normalizeOpts 拒绝非法 mode', () => {
+  assert.strictEqual(R.normalizeOpts({ mode: 'xxx' }).mode, 'keys');
+  assert.strictEqual(R.normalizeOpts({ mode: 'numbers' }).mode, 'numbers');
+});
+
+// ------------------------------------------------------------ 格式化
+
+test('fmtNum 去掉多余小数', () => {
+  assert.strictEqual(R.fmtNum(300), '300');
+  assert.strictEqual(R.fmtNum(300.0), '300');
+  assert.strictEqual(R.fmtNum(319.148936), '319.15');
+});
+
+test('fmtDuration', () => {
+  assert.strictEqual(R.fmtDuration(0), '0:00');
+  assert.strictEqual(R.fmtDuration(65000), '1:05');
+  assert.strictEqual(R.fmtDuration(318284), '5:18');
+});
+
+// ------------------------------------------------------------ 浏览器专属
+
+test('renderSong 在没有 document 时报错，而不是静默失败', () => {
+  assert.throws(() => R.renderSong(song(series(4, 400), 300), {}), /浏览器/);
+});
+
+test('VERSION 是独立编号', () => {
+  assert.match(R.VERSION, /^\d+\.\d+\.\d+_web$/);
+});

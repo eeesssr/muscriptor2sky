@@ -1,0 +1,105 @@
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const WEB_DIR = path.resolve(__dirname, '..');
+const MIDI = path.resolve(__dirname, '..', '..', 'examples', 'flower-dance', 'input.mid');
+const DL = path.join(os.tmpdir(), 'sky-dl-' + Date.now());
+fs.mkdirSync(DL, { recursive: true });
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+(async function () {
+  const userDir = path.join(os.tmpdir(), 'sky-e2e-' + Date.now());
+  const proc = spawn(CHROME, [
+    '--headless=new', '--no-sandbox', '--disable-gpu',
+    '--remote-debugging-port=9335',
+    '--user-data-dir=' + userDir,
+    '--allow-file-access-from-files',
+    'about:blank'
+  ], { stdio: 'ignore' });
+
+  let ok = null;
+  for (let i = 0; i < 60; i++) {
+    await sleep(300);
+    try { ok = await (await fetch('http://127.0.0.1:9335/json/version')).json(); break; } catch (e) {}
+  }
+  if (!ok) { console.log('NO CDP'); proc.kill(); process.exit(1); }
+
+  const targets = await (await fetch('http://127.0.0.1:9335/json/list')).json();
+  const page = targets.find(function (t) { return t.type === 'page'; });
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise(function (r) { ws.onopen = r; });
+
+  let id = 0;
+  const pending = new Map();
+  const errs = [];
+  ws.onmessage = function (ev) {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    else if (m.method === 'Runtime.exceptionThrown') errs.push(JSON.stringify(m.params).slice(0, 300));
+  };
+  function send(method, params) {
+    return new Promise(function (res) {
+      const myId = ++id;
+      pending.set(myId, res);
+      ws.send(JSON.stringify({ id: myId, method: method, params: params || {} }));
+    });
+  }
+  async function ev(expr) {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.result && r.result.exceptionDetails) return 'EXC: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 300);
+    return r.result && r.result.result ? r.result.result.value : undefined;
+  }
+
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
+
+  const url = 'file:///' + path.join(WEB_DIR, 'index.html').replace(/\\/g, '/');
+  await send('Page.navigate', { url: url });
+  await sleep(2200);
+
+  // ---- 走真实 UI 流程：注入文件 -> 点转换
+  const hex = fs.readFileSync(MIDI).toString('hex');
+  await ev('(function(){var hex="' + hex + '";var n=hex.length/2;var u8=new Uint8Array(n);for(var i=0;i<n;i++)u8[i]=parseInt(hex.substr(i*2,2),16);' +
+          'var dt=new DataTransfer();dt.items.add(new File([u8],"flower-dance.mid",{type:"audio/midi"}));' +
+          'var inp=document.getElementById("file-input");inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:true}));return "ok";})()');
+  await sleep(800);
+  console.log('after file select, actions hidden =', await ev('document.getElementById("actions").hidden'));
+
+  await ev('document.getElementById("convert-btn").click()');
+  for (let i = 0; i < 40; i++) {
+    await sleep(300);
+    const done = await ev('!document.getElementById("result").hidden');
+    if (done) break;
+  }
+  console.log('result shown =', await ev('!document.getElementById("result").hidden'));
+  console.log('img-btn disabled =', await ev('document.getElementById("img-btn").disabled'));
+  console.log('img-note =', JSON.stringify(await ev('document.getElementById("img-note").textContent')));
+
+  // ---- 点「生成图片」
+  await ev('document.getElementById("img-btn").click()');
+  await sleep(12000);
+
+  console.log('after export img-note =', JSON.stringify(await ev('document.getElementById("img-note").textContent')));
+
+  const files = fs.readdirSync(DL).filter(function (f) { return f.endsWith('.png'); });
+  console.log('downloaded png count =', files.length);
+  if (files.length) {
+    console.log('first few:', files.slice(0, 3).join(', '));
+    const sizes = files.map(function (f) { return fs.statSync(path.join(DL, f)).size; });
+    console.log('sizes:', sizes.slice(0, 3).join(', '));
+    // 存一张出来看看
+    fs.copyFileSync(path.join(DL, files[0]), path.join(__dirname, 'out-e2e-first.png'));
+    console.log('copied first png');
+  }
+
+  console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');
+  ws.close();
+  proc.kill();
+  await sleep(400);
+  process.exit(0);
+})().catch(function (e) { console.error('FAILED:', e && e.message); process.exit(1); });

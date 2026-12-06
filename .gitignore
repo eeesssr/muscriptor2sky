@@ -18,6 +18,9 @@ env/
 .coverage
 htmlcov/
 
+# 浏览器测试的输出图（web/tests/browser-check.js 生成）
+web/tests/out-*.png
+
 # 转换输出（避免把日常生成的琴谱误提交）
 *.mid
 # 但示例目录里的输入 MIDI 要保留（它是文档的一部分）
