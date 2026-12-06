@@ -59,7 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--verify", action="store_true", help="按 SkyStudio 谱面规范回读自检")
     ap.add_argument("--ppq", type=int, default=480, help="反向模式 MIDI 的 ppq，默认 480")
     ap.add_argument("--note-len", type=float, default=0.25, help="反向模式音符长度（拍），默认 0.25")
-    ap.add_argument("--no-preview", action="store_true", help="不打印简谱预览")
+    ap.add_argument(
+        "--preview", action="store_true",
+        help="额外打印简谱预览（默认不打印；要看看前几个音时才加）",
+    )
+    ap.add_argument(
+        "--no-preview", action="store_true",
+        help="[兼容] 现在默认就不打印简谱了，这个参数已经没有作用",
+    )
     ap.add_argument(
         "--png", action="store_true",
         help="顺便导出一张键位谱图片（需要 Pillow，见 sky2png --help）",
@@ -148,7 +155,8 @@ def main(argv=None) -> int:
         )
     )
 
-    if not args.no_preview:
+    # 简谱预览默认不打印：转琴谱就只交琴谱，要看得显式加 --preview
+    if getattr(args, "preview", False):
         print("-" * 78)
         print(preview(notes))
 

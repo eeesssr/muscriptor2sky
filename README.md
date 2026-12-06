@@ -104,9 +104,15 @@ python -m muscriptor2sky song.mid
 # 推荐:带上曲名作者,顺便自检
 python -m muscriptor2sky song.mid -n "晴天" -a "周杰伦" --verify
 
-# 一条命令连图片一起出（需要 Pillow）
+# 想看看前几个音长什么样(简谱预览)
+python -m muscriptor2sky song.mid --preview
+
+# 想要图片(需要 Pillow)
 python -m muscriptor2sky song.mid --png
 ```
+
+默认只输出 `.txt` 这一个文件。简谱预览和图片都是按需的,
+不加参数就不会生成,也不会多花时间。
 
 ### Windows 拖拽
 
@@ -211,7 +217,8 @@ python -m muscriptor2sky song.mid --root 57
 | `--grid` | 0.25 | 量化网格 |
 | `--max-poly` | 0 | 复音上限 |
 | `--verify` | 关 | 格式自检 |
-| `--png` | 关 | 顺便导出一张键位谱图片(需 Pillow) |
+| `--preview` | 关 | 额外打印简谱预览(**默认不打印**) |
+| `--png` | 关 | 额外导出键位谱图片,需 Pillow(**默认不导出**) |
 
 `sky2png` 的参数:
 
@@ -330,11 +337,11 @@ python -m muscriptor2sky piano.mid -n "曲名" -a "作者" --transcribed MuScrip
 ```bash
 # PowerShell
 Get-ChildItem *.mid | ForEach-Object {
-    python -m muscriptor2sky $_.FullName --verify --no-preview
+    python -m muscriptor2sky $_.FullName --verify
 }
 
 # bash
-for f in *.mid; do python -m muscriptor2sky "$f" --verify --no-preview; done
+for f in *.mid; do python -m muscriptor2sky "$f" --verify; done
 ```
 
 ---
