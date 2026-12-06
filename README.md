@@ -8,12 +8,13 @@
 
 这个工具接受任何标准 MIDI 文件——DAW 导出的、手写的、MuScriptor/MT3 转谱的都可以。生成的琴谱能被 SkyStudio 和各种光遇弹琴工具直接使用。
 
-**两种用法**
+**三种用法**
 
 | 方式 | 适合谁 | 怎么用 |
 |---|---|---|
 | 🌐 **网页版** | 手机 / 不想装 Python | 打开网页 → 选文件 → 下载 `.txt` |
 | 💻 **命令行** | 批量处理 / 脚本集成 | `python -m muscriptor2sky song.mid` |
+| 🖼️ **图片导出** | 想发群 / 打印 / 不装 SkyStudio | `sky2png song.txt` |
 
 网页版是**纯前端**的:文件在你自己的浏览器里处理,**不会上传到任何服务器**。
 代码里不存在任何上传路径,断网也能用。
@@ -25,6 +26,7 @@
 - 黑键智能吸附到最近的白键
 - 内置格式校验(`--verify`)
 - 支持双向转换
+- 琴谱可导出成**图片**(键位谱 / 数字谱),不用装 SkyStudio 也能看
 - 网页版与命令行版**逐字节等价**(109 个夹具用例交叉验证)
 
 ---
@@ -53,18 +55,20 @@
 
 ## 安装
 
-需要 Python 3.8+，零第三方依赖。
+需要 Python 3.8+。核心转换**零第三方依赖**;图片导出额外需要 Pillow。
 
 **从 PyPI 安装（推荐）**:
 
 ```bash
-pip install muscriptor2sky
+pip install muscriptor2sky                 # 只要 MIDI -> 琴谱
+pip install "muscriptor2sky[image]"        # 还要导出图片
 ```
 
 装完直接用:
 
 ```bash
 muscriptor2sky song.mid
+sky2png song.txt
 ```
 
 **从源码安装（开发用）**:
@@ -95,6 +99,9 @@ python -m muscriptor2sky song.mid
 
 # 推荐:带上曲名作者,顺便自检
 python -m muscriptor2sky song.mid -n "晴天" -a "周杰伦" --verify
+
+# 一条命令连图片一起出（需要 Pillow）
+python -m muscriptor2sky song.mid --png
 ```
 
 ### Windows 拖拽
@@ -200,6 +207,24 @@ python -m muscriptor2sky song.mid --root 57
 | `--grid` | 0.25 | 量化网格 |
 | `--max-poly` | 0 | 复音上限 |
 | `--verify` | 关 | 格式自检 |
+| `--png` | 关 | 顺便导出一张键位谱图片(需 Pillow) |
+
+`sky2png` 的参数:
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `-o, --out` | 同名 .png | 输出路径 |
+| `--mode` | `keys` | `keys` 键位谱 / `numbers` 数字谱 |
+| `--scale` | 2 | 缩放倍数 |
+| `--light` | 关 | 白底黑字,适合打印 |
+| `--cols-per-row` | 16 / 32 | 每行多少列(按版式自动取默认) |
+| `--beats-per-row` | 0 | 每行多少拍,优先于 `--cols-per-row` |
+| `--beats-per-bar` | 4 | 每小节多少拍 |
+| `--max-rows` | 0 | 每张最多几行,0=单张长图;设了会拆成多张 |
+| `--no-legend` | 关 | 不画右上角键位图例 |
+| `--no-bar-numbers` | 关 | 不画小节号 |
+| `--no-meta` | 关 | 不画标题和参数行 |
+| `-n, --name` | 谱面标题 | 覆盖标题 |
 
 ---
 
@@ -209,6 +234,61 @@ python -m muscriptor2sky song.mid --root 57
 
 ```bash
 python -m muscriptor2sky "晴天.txt" -o 晴天.mid
+```
+
+---
+
+## 图片导出（键位谱 / 数字谱）
+
+SkyStudio 的 `.txt` 只能在编辑器里打开,分享给别人不方便。`sky2png` 把琴谱直接画成图片:
+
+```bash
+pip install "muscriptor2sky[image]"     # 图片导出需要 Pillow
+sky2png song.txt -o sheet.png
+```
+
+**两种版式**
+
+| 版式 | 长什么样 | 适合 |
+|---|---|---|
+| `--mode keys`(默认) | 每个时刻一个 5×3 方格,亮格就是要按的键 | 照着弹,不用认简谱 |
+| `--mode numbers` | 竖排简谱数字 `1-7 / 1'-7' / 1''` | 习惯简谱的人 |
+
+```bash
+sky2png song.txt                          # 键位谱,黑底(默认)
+sky2png song.txt --mode numbers            # 数字谱
+sky2png song.txt --light                   # 白底,适合打印
+sky2png song.txt --max-rows 8              # 每张 8 行,自动拆成多张
+sky2png song.txt --scale 3                 # 放大 3 倍,发原图不糊
+```
+
+**5×3 就是游戏里的真实键位**:
+
+```
+ 1   2   3   4   5
+ 6   7   1'  2'  3'
+ 4'  5'  6'  7'  1''
+```
+
+图片右上角默认画一张带简谱标注的图例,拿到图就知道哪个格子对应哪个音。
+不需要的话加 `--no-legend`。
+
+**样例**(来自 `examples/flower-dance`,只截了前 6 行):
+
+| 键位谱(黑底) | 数字谱 | 键位谱(白底) |
+|---|---|---|
+| ![](docs/img/sample-keys.png) | ![](docs/img/sample-numbers.png) | ![](docs/img/sample-light.png) |
+
+不加 `--max-rows` 时整首是一张长图(《Flower Dance》约 9000 像素高)。
+发微信/贴吧建议加 `--max-rows 8`,一张 8 行,不会被压糊。
+
+**Python API**
+
+```python
+from muscriptor2sky import read_sky, save_sheet, RenderOptions
+
+songs = read_sky("song.txt")
+save_sheet(songs, RenderOptions(mode="keys", light=True, max_rows=8), "sheet.png")
 ```
 
 ---
@@ -332,6 +412,15 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 
 ## 版本历史
 
+### v1.6.0 — 图片导出
+- 新增 `sky2png`:把琴谱 txt 渲染成 PNG,支持键位谱(5×3 键盘)与数字谱(简谱)
+- 新增 `RenderOptions` / `build_grid` / `render_song` / `save_sheet` API
+- 支持黑底/白底、缩放、按行拆页、键位图例、小节号
+- 时间网格直接对时间戳取整数 gcd,不经过 `60000/bpm` 浮点换算,
+  避免 `bpm=319.1489...` 这类值累积误差导致错位
+- Pillow 是**可选依赖**(`pip install "muscriptor2sky[image]"`),核心转换仍零依赖
+- 新增 22 个测试;总计 77 个 Python 用例 + 237 个 JS 用例
+
 ### 网页版 1.5.0_web(不计入主仓库版本)
 - 新增纯前端网页版:浏览器内完成转换,文件不上传,支持手机与离线(PWA)
 - `web/sky-core.js` 是 `core.py` 的 1:1 JavaScript 移植,与命令行版逐字节等价
@@ -341,10 +430,11 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 
 > **关于版本号**:网页版只是同一套算法的另一个入口,**不算主仓库的功能更新**,
 > 所以它有自己的编号 `1.5.0_web`,与 Python 包的版本号分开走。
-> 主仓库最新版本仍是 v1.4.1。
+> 主仓库当前版本是 v1.6.0。
 >
 > 另外,早期自适应定调实验版曾占用过 v1.5.0 / v1.5.1 的 tag,
 > 那些提交保留在 `archive/auto-key` 分支上,从未进入 `main`,该编号作废。
+> 所以图片导出这一版直接跳到 v1.6.0,不复用那两个号。
 
 ### v1.4.1 — 主旋律完整保留
 - 修复主旋律在复音限制和同键合并时被丢弃的问题
@@ -396,7 +486,9 @@ python tools/gen_fixtures.py     # 用 Python 生成基准夹具
 node --test web/tests/           # JS 实现必须全部通过
 ```
 
-测试覆盖:音高映射、键位约定、MIDI 解析、黑键吸附、复音限制、主旋律保留、编码、往返一致性。
+测试覆盖:音高映射、键位约定、MIDI 解析、黑键吸附、复音限制、主旋律保留、编码、往返一致性、图片导出。
+
+图片导出的测试在 Pillow 缺失时自动跳过 —— 核心功能仍然零依赖可测。
 
 网页版核心 `web/sky-core.js` 不依赖任何 npm 包,也不需要用构建工具 ——
 直接用 `<script>` 引入即可,双击 `web/index.html` 就能在本地跑。

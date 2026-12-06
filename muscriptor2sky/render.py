@@ -1,0 +1,645 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""
+render.py
+=========
+
+把 SkyStudio 琴谱 txt 渲染成图片：键位谱（游戏 5x3 键盘）或数字谱（简谱）。
+
+输入是 muscriptor2sky 生成的、或任何兼容 SkyStudio 规范的 .txt
+（UTF-16LE + BOM 的 JSON 数组）。输出 PNG。
+
+为什么需要这个
+--------------
+SkyStudio 的 .txt 只能在编辑器里打开，分享给别人不方便：截图会糊，
+也没法一眼看完一首。渲染成图片可以直接发群、存相册、打印出来贴在琴旁边。
+
+两种版式
+--------
+键位谱（--mode keys，默认）
+    每个时间点画一个 5x3 方格，亮起来的格子就是这一拍要按的键。
+    5x3 就是游戏里 15 键乐器的真实排布：
+
+        1   2   3   4   5
+        6   7   1'  2'  3'
+        4'  5'  6'  7'  1''
+
+    不用认简谱也能照着弹，这是它相对数字谱的唯一优势。
+
+数字谱（--mode numbers）
+    每个时间点竖着写简谱数字，1-7 / 1'-7' / 1''，与 core.preview() 一致。
+
+时间网格
+--------
+SkyStudio 的铁律是 gcd(time 间隔) == 60000/bpm，也就是「一拍多少毫秒」
+由谱面自己的时间戳决定。这里直接对时间戳取 gcd 得到最小格，不经过浮点，
+否则 60000/319.1489... 会算成 188.0877 而不是 188，误差累积后网格会错位。
+
+许可证：MIT
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from .core import DEGREE_NAMES, read_sky
+
+# ============================================================ 常量
+
+KEY_COLS = 5            # 游戏内 15 键排成 3 行 x 5 列
+KEY_ROWS = 3
+KEY_COUNT = KEY_COLS * KEY_ROWS
+
+MAX_SUBDIVISION = 16    # 最多把一拍切成 16 份（64 分音符），防病态输入
+
+DARK = {
+    "bg": (0, 0, 0),
+    "fg": (255, 255, 255),
+    "grid": (120, 120, 120),
+    "dim": (150, 150, 150),
+    "line": (235, 235, 235),
+}
+LIGHT = {
+    "bg": (255, 255, 255),
+    "fg": (0, 0, 0),
+    "grid": (95, 95, 95),
+    "dim": (110, 110, 110),
+    "line": (20, 20, 20),
+}
+
+_FONT_CANDIDATES = [
+    # Windows
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\msyhbd.ttc",
+    r"C:\Windows\Fonts\Deng.ttf",
+    r"C:\Windows\Fonts\simhei.ttf",
+    r"C:\Windows\Fonts\simsun.ttc",
+    # macOS
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Light.ttc",
+    "/Library/Fonts/Arial Unicode.ttf",
+    # Linux
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+_font_path_cache: Optional[str] = None
+_font_path_done = False
+_font_cache: Dict[Tuple[str, int], object] = {}
+
+
+# ============================================================ 依赖
+
+def _require_pil():
+    """惰性导入 Pillow，缺失时给一句能直接照做的提示。"""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:  # pragma: no cover - 取决于运行环境
+        raise RuntimeError(
+            '图片导出需要 Pillow。安装：pip install "muscriptor2sky[image]"'
+        )
+    return Image, ImageDraw, ImageFont
+
+
+def _font_path() -> Optional[str]:
+    """找一个能显示中文的字体；找不到就返回 None（用 Pillow 内置字体）。"""
+    global _font_path_cache, _font_path_done
+    if _font_path_done:
+        return _font_path_cache
+    _font_path_done = True
+    for p in _FONT_CANDIDATES:
+        if os.path.isfile(p):
+            _font_path_cache = p
+            break
+    return _font_path_cache
+
+
+def _font(size: int):
+    """按像素大小取字体（带缓存）。"""
+    _, _, ImageFont = _require_pil()
+    key = (str(_font_path()), int(size))
+    hit = _font_cache.get(key)
+    if hit is not None:
+        return hit
+    path = _font_path()
+    font = None
+    if path:
+        try:
+            font = ImageFont.truetype(path, int(size))
+        except Exception:
+            font = None
+    if font is None:
+        try:
+            font = ImageFont.load_default(size=int(size))
+        except TypeError:  # Pillow < 9.2 没有 size 参数
+            font = ImageFont.load_default()
+    _font_cache[key] = font
+    return font
+
+
+# ============================================================ 工具
+
+def _gcd_list(values: Sequence[int]) -> int:
+    g = 0
+    for v in values:
+        g = math.gcd(g, abs(int(v)))
+    return g
+
+
+def _fmt_duration(ms: float) -> str:
+    total = int(round(max(0.0, ms) / 1000.0))
+    return "%d:%02d" % (total // 60, total % 60)
+
+
+def _fmt_num(v: float) -> str:
+    if abs(v - round(v)) < 1e-6:
+        return str(int(round(v)))
+    return ("%.2f" % v).rstrip("0").rstrip(".")
+
+
+def _draw_text(draw, xy, text, font, fill, anchor: str = "la") -> None:
+    """手工对齐，不依赖 font 的 anchor 支持（内置位图字体没有 anchor）。"""
+    if not text:
+        return
+    try:
+        l, t, r, b = draw.textbbox((0, 0), text, font=font)
+    except Exception:  # pragma: no cover - 极旧 Pillow
+        l, t, r, b = 0, 0, 0, 0
+    w, h = r - l, b - t
+    x, y = float(xy[0]), float(xy[1])
+    if anchor[0] == "m":
+        x -= w / 2.0 + l
+    elif anchor[0] == "r":
+        x -= w + l
+    else:
+        x -= l
+    if anchor[1] == "m":
+        y -= h / 2.0 + t
+    elif anchor[1] == "b":
+        y -= h + t
+    else:
+        y -= t
+    draw.text((x, y), text, font=font, fill=fill)
+
+
+# ============================================================ 网格
+
+@dataclass
+class Grid:
+    """一首曲子的时间网格。"""
+
+    t0: int                  # 第一个音的时间（ms）
+    t1: int                  # 最后一个音的时间（ms）
+    cell_ms: float           # 最小格宽度（ms）
+    cells_per_beat: int      # 一拍几个格
+    columns: Dict[int, List[int]]   # 列号 -> 该列按下的键索引（升序）
+    max_chord: int           # 最大复音
+
+    @property
+    def total_cols(self) -> int:
+        return max(self.columns) + 1 if self.columns else 0
+
+    @property
+    def duration_ms(self) -> int:
+        return max(0, self.t1 - self.t0)
+
+
+def build_grid(song: dict) -> Grid:
+    """把 songNotes 摊到时间网格上。
+
+    最小格直接取所有时间戳间隔的 gcd（整数毫秒），不经过 60000/bpm 的浮点
+    换算 —— 后者对 319.1489... 这类 bpm 会引入累积误差，导致网格错位。
+    """
+    notes = song.get("notes") or []
+    if not notes:
+        raise ValueError("琴谱里没有任何音符，无法渲染")
+
+    bpm = float(song.get("bpm") or 300.0)
+    if bpm <= 0:
+        bpm = 300.0
+    beat_ms = 60000.0 / bpm
+
+    times = [int(n[0]) for n in notes]
+    t0, t1 = min(times), max(times)
+
+    uniq = sorted(set(times))
+    diffs = [b - a for a, b in zip(uniq, uniq[1:])]
+    cell_ms = float(_gcd_list(diffs)) if diffs else 0.0
+    if cell_ms <= 0:
+        cell_ms = beat_ms
+
+    # 防病态输入：格细到超过 1/16 拍就没有排版意义了
+    floor_ms = beat_ms / float(MAX_SUBDIVISION)
+    if cell_ms < floor_ms:
+        cell_ms = floor_ms
+
+    cells_per_beat = max(1, int(round(beat_ms / cell_ms)))
+
+    columns: Dict[int, List[int]] = {}
+    for t, _layer, idx in notes:
+        col = int(round((int(t) - t0) / cell_ms))
+        keys = columns.setdefault(col, [])
+        if idx not in keys:
+            keys.append(int(idx))
+    for keys in columns.values():
+        keys.sort()
+
+    max_chord = max((len(v) for v in columns.values()), default=1)
+    return Grid(
+        t0=t0,
+        t1=t1,
+        cell_ms=cell_ms,
+        cells_per_beat=cells_per_beat,
+        columns=columns,
+        max_chord=max_chord,
+    )
+
+
+# ============================================================ 选项
+
+@dataclass
+class RenderOptions:
+    mode: str = "keys"          # keys | numbers
+    scale: float = 2.0
+    light: bool = False
+    cols_per_row: int = 0       # 0 = 按 mode 取默认
+    beats_per_row: int = 0      # >0 时优先于 cols_per_row
+    beats_per_bar: int = 4
+    max_rows: int = 0           # 0 = 单张长图
+    legend: bool = True
+    bar_numbers: bool = True
+    meta: bool = True
+    title: Optional[str] = None
+
+
+def default_cols_per_row(mode: str) -> int:
+    return 16 if mode == "keys" else 32
+
+
+# ============================================================ 版式
+
+# 数字谱的列宽/行距（相对字号）
+_NUM_COL_EM = 3.6
+_NUM_LINE_EM = 1.35
+_NUM_MIN_LINES = 2          # 至少留两行，免得全单音的曲子挤成一条
+
+
+def _num_col_h(lines: int, s: float) -> float:
+    """数字谱一行的高度：按这一行实际的最大复音算。"""
+    fs = 10.0 * s
+    return max(_NUM_MIN_LINES, lines) * fs * _NUM_LINE_EM
+
+
+def _metrics(scale: float, mode: str, max_chord: int) -> dict:
+    """算出所有与像素有关的尺寸（未乘 scale 的都用 scale 乘过）。
+
+    数字谱的行高按「整首最大复音」算一个上限，实际每一行会按自己的复音
+    重算（见 render_song），否则只有一处 5 音和弦就会让全篇都空 5 行。
+    """
+    s = float(scale)
+    if mode == "keys":
+        cell = 11.0 * s
+        col_w = KEY_COLS * cell
+        col_h = KEY_ROWS * cell
+        col_gap = 4.0 * s
+    else:
+        fs = 10.0 * s
+        col_w = _NUM_COL_EM * fs
+        col_h = _num_col_h(max_chord, s)
+        col_gap = 0.0
+    return {
+        "s": s,
+        "cell": cell if mode == "keys" else 0.0,
+        "col_w": col_w,
+        "col_h": col_h,
+        "col_gap": col_gap,
+        "row_gap": 9.0 * s,
+        "margin": 16.0 * s,
+        "fs_title": 15.0 * s,
+        "fs_meta": 9.0 * s,
+        "fs_digit": 10.0 * s,
+        "fs_small": 7.5 * s,
+        "legend_cell": 22.0 * s if mode == "keys" else 0.0,
+    }
+
+
+def _row_max_chord(grid: Grid, first_col: int, last_col: int) -> int:
+    """某一行实际的最大复音。"""
+    n = 0
+    for c in range(first_col, last_col):
+        keys = grid.columns.get(c)
+        if keys:
+            n = max(n, len(keys))
+    return max(1, n)
+
+
+def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object]:
+    """渲染一首曲子，返回 PIL.Image 列表（多页时有多张）。"""
+    opts = opts or RenderOptions()
+    Image, ImageDraw, _ = _require_pil()
+    colors = LIGHT if opts.light else DARK
+    s = float(opts.scale)
+
+    grid = build_grid(song)
+    m = _metrics(s, opts.mode, grid.max_chord)
+    col_step = m["col_w"] + m["col_gap"]
+
+    # ---- 每行放多少列
+    if opts.beats_per_row > 0:
+        cols_per_row = max(1, int(round(opts.beats_per_row * grid.cells_per_beat)))
+    elif opts.cols_per_row > 0:
+        cols_per_row = max(1, int(opts.cols_per_row))
+    else:
+        cols_per_row = default_cols_per_row(opts.mode)
+
+    bar_cols = max(1, int(round(opts.beats_per_bar * grid.cells_per_beat)))
+    total_cols = max(1, grid.total_cols)
+    total_rows = max(1, (total_cols + cols_per_row - 1) // cols_per_row)
+
+    rows_per_page = opts.max_rows if opts.max_rows > 0 else total_rows
+    rows_per_page = max(1, rows_per_page)
+    pages = max(1, (total_rows + rows_per_page - 1) // rows_per_page)
+
+    # ---- 尺寸
+    margin = m["margin"]
+    bar_num_w = 34.0 * s if opts.bar_numbers else 0.0
+
+    legend_w = 0.0
+    legend_h = 0.0
+    if opts.mode == "keys" and opts.legend:
+        legend_w = KEY_COLS * m["legend_cell"]
+        legend_h = KEY_ROWS * m["legend_cell"]
+
+    head_h = 0.0
+    if opts.meta:
+        head_h = m["fs_title"] * 1.7 + m["fs_meta"] * 2.0 + 12.0 * s
+    if legend_h:
+        head_h = max(head_h, legend_h + 6.0 * s)
+
+    score_w = cols_per_row * col_step - m["col_gap"]
+    inner_w = max(score_w + bar_num_w, legend_w)
+    width = int(math.ceil(inner_w + margin * 2))
+
+    # 每一行的高度：键位谱固定，数字谱按该行实际复音算
+    def row_height(row_idx: int) -> float:
+        if opts.mode != "numbers":
+            return m["col_h"]
+        fc = row_idx * cols_per_row
+        lc = min(fc + cols_per_row, total_cols)
+        return _num_col_h(_row_max_chord(grid, fc, lc), s)
+
+    row_heights = [row_height(r) for r in range(total_rows)]
+
+    # 每页的谱面高度可能不同（数字谱按行内实际复音算），取最高的一页当画布高度。
+    # 这里只统计「本页」的行，不能把全曲的行都加进去。
+    page_body_h = []
+    for pg in range(pages):
+        start = pg * rows_per_page
+        stop = min(start + rows_per_page, total_rows)
+        hs = row_heights[start:stop]
+        page_body_h.append(sum(hs) + len(hs) * m["row_gap"])
+    body_h = max(page_body_h) if page_body_h else 0.0
+
+    foot_h = 18.0 * s if pages > 1 else 0.0
+    height = int(math.ceil(margin * 2 + head_h + body_h + foot_h))
+
+    images: List[object] = []
+    for page in range(pages):
+        img = Image.new("RGB", (width, max(1, height)), colors["bg"])
+        d = ImageDraw.Draw(img)
+        y = margin
+
+        # ---------- 头部
+        if opts.meta:
+            title = opts.title if opts.title is not None else (song.get("name") or "")
+            _draw_text(d, (margin + bar_num_w, y), title,
+                       _font(int(m["fs_title"])), colors["fg"], anchor="la")
+
+            if opts.mode == "keys" and opts.legend:
+                _draw_legend(d, m, colors, width - margin - legend_w, y)
+            y += m["fs_title"] * 1.7
+
+            bpm = float(song.get("bpm") or 300.0)
+            bits = [
+                "BPM " + _fmt_num(bpm),
+                "%d 音" % len(song.get("notes") or []),
+                _fmt_duration(grid.duration_ms),
+            ]
+            pl = int(song.get("pitchLevel") or 0)
+            bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
+            _draw_text(d, (margin + bar_num_w, y), " · ".join(bits),
+                       _font(int(m["fs_meta"])), colors["dim"], anchor="la")
+            y += m["fs_meta"] * 2.0 + 12.0 * s
+
+        # ---------- 谱面
+        # 用 head_h 而不是当前的 y：图例比标题行高时，谱面要整体下移让开
+        body_top = margin + head_h
+        row_y = body_top
+        for r in range(rows_per_page):
+            row_idx = page * rows_per_page + r
+            if row_idx >= total_rows:
+                break
+            rh = row_heights[row_idx]
+            first_col = row_idx * cols_per_row
+            last_col = min(first_col + cols_per_row, total_cols)
+
+            if opts.bar_numbers:
+                bar_no = first_col // bar_cols + 1
+                _draw_text(d, (margin, row_y + rh / 2.0), "[%d]" % bar_no,
+                           _font(int(m["fs_small"])), colors["dim"], anchor="lm")
+
+            base_x = margin + bar_num_w
+            for cidx in range(first_col, last_col):
+                cx = base_x + (cidx - first_col) * col_step
+                keys = grid.columns.get(cidx) or []
+                if opts.mode == "keys":
+                    _draw_key_grid(d, m, colors, cx, row_y, keys)
+                else:
+                    _draw_numbers(d, m, colors, cx, row_y, keys)
+
+            # 小节线（含收尾线）
+            line_top = row_y - 3.0 * s
+            line_h = rh + 6.0 * s
+            lw = max(1, int(round(s * 0.75)))
+            marks = [c for c in range(first_col, last_col) if c % bar_cols == 0]
+            if last_col not in marks:
+                marks.append(last_col)
+            for cidx in marks:
+                lx = base_x + (cidx - first_col) * col_step - m["col_gap"] / 2.0
+                if cidx > first_col:
+                    lx -= s * 0.5
+                d.rectangle([lx, line_top, lx + lw, line_top + line_h],
+                            fill=colors["line"])
+
+            row_y += rh + m["row_gap"]
+
+        # ---------- 页脚
+        if pages > 1:
+            _draw_text(d, (width / 2.0, height - margin - 5.0 * s),
+                       "%d / %d" % (page + 1, pages),
+                       _font(int(m["fs_small"])), colors["dim"], anchor="mb")
+
+        images.append(img)
+    return images
+
+
+def _draw_key_grid(draw, m: dict, colors: dict, x: float, y: float,
+                   keys: Sequence[int]) -> None:
+    """画一个 5x3 的键位方格。"""
+    cell = m["cell"]
+    lw = max(1, int(round(m["s"] * 0.75)))
+    ks = set(keys)
+    for n in range(KEY_COUNT):
+        gx = x + (n % KEY_COLS) * cell
+        gy = y + (n // KEY_COLS) * cell
+        filled = n in ks
+        draw.rectangle(
+            [gx, gy, gx + cell - 1, gy + cell - 1],
+            fill=colors["fg"] if filled else None,
+            outline=colors["grid"],
+            width=lw,
+        )
+
+
+def _draw_numbers(draw, m: dict, colors: dict, x: float, y: float,
+                  keys: Sequence[int]) -> None:
+    """竖排写简谱数字。"""
+    fs = m["fs_digit"]
+    lh = fs * _NUM_LINE_EM
+    font = _font(int(fs))
+    for i, k in enumerate(keys):
+        if i >= 8:
+            break
+        deg = DEGREE_NAMES[k] if 0 <= k < len(DEGREE_NAMES) else "?"
+        _draw_text(draw, (x + m["col_w"] / 2.0, y + i * lh + lh / 2.0), deg,
+                   font, colors["fg"], anchor="mm")
+
+
+def _draw_legend(draw, m: dict, colors: dict, x: float, y: float) -> None:
+    """右上角画一个带简谱标注的小键盘，说明哪个格子是哪个音。"""
+    cell = m["legend_cell"]
+    font = _font(int(cell * 0.46))
+    lw = max(1, int(round(m["s"] * 0.75)))
+    for n in range(KEY_COUNT):
+        gx = x + (n % KEY_COLS) * cell
+        gy = y + (n // KEY_COLS) * cell
+        draw.rectangle([gx, gy, gx + cell - 1, gy + cell - 1],
+                       outline=colors["grid"], width=lw)
+        _draw_text(draw, (gx + cell / 2.0, gy + cell / 2.0), DEGREE_NAMES[n],
+                   font, colors["dim"], anchor="mm")
+
+
+# ============================================================ 保存
+
+def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
+               out: str = "sheet.png") -> List[str]:
+    """渲染并写文件，返回实际写出的路径列表。"""
+    opts = opts or RenderOptions()
+    images: List[object] = []
+    for song in songs:
+        images.extend(render_song(song, opts))
+    if not images:
+        raise ValueError("没有任何内容可渲染")
+
+    base, ext = os.path.splitext(out)
+    ext = ext or ".png"
+    written: List[str] = []
+    if len(images) == 1:
+        images[0].save(out, format="PNG", compress_level=6)
+        written.append(out)
+    else:
+        for i, img in enumerate(images, 1):
+            p = "%s-%d%s" % (base, i, ext)
+            img.save(p, format="PNG", compress_level=6)
+            written.append(p)
+    return written
+
+
+# ============================================================ CLI
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="sky2png",
+        description="把 SkyStudio 琴谱 txt 渲染成图片（键位谱 / 数字谱）",
+        epilog="示例: sky2png song.txt -o sheet.png --mode keys",
+    )
+    ap.add_argument("input", help="SkyStudio 琴谱 .txt（UTF-16LE / UTF-8 均可）")
+    ap.add_argument("-o", "--out", default=None, help="输出 PNG 路径（默认同名换扩展名）")
+    ap.add_argument("--mode", choices=("keys", "numbers"), default="keys",
+                    help="keys=键位谱（5x3 键盘，默认）| numbers=数字谱（简谱）")
+    ap.add_argument("--scale", type=float, default=2.0, help="缩放倍数，默认 2")
+    ap.add_argument("--light", action="store_true", help="白底黑字（适合打印）")
+    ap.add_argument("--cols-per-row", type=int, default=0,
+                    help="每行多少列，0=按模式取默认（键位谱 16，数字谱 32）")
+    ap.add_argument("--beats-per-row", type=int, default=0,
+                    help="每行多少拍（优先于 --cols-per-row），0=不指定")
+    ap.add_argument("--beats-per-bar", type=int, default=4, help="每小节多少拍，默认 4")
+    ap.add_argument("--max-rows", type=int, default=0,
+                    help="每张图最多多少行，0=单张长图（默认）；设了会拆成多张")
+    ap.add_argument("--no-legend", action="store_true", help="不画右上角键位图例")
+    ap.add_argument("--no-bar-numbers", action="store_true", help="不画小节号")
+    ap.add_argument("--no-meta", action="store_true", help="不画标题和参数行")
+    ap.add_argument("-n", "--name", default=None, help="覆盖标题")
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        songs = read_sky(args.input)
+    except FileNotFoundError:
+        print("错误: 找不到文件 %s" % args.input, file=sys.stderr)
+        return 1
+    except Exception as e:
+        print("错误: 读取琴谱失败: %s" % e, file=sys.stderr)
+        return 1
+
+    opts = RenderOptions(
+        mode=args.mode,
+        scale=args.scale,
+        light=args.light,
+        cols_per_row=args.cols_per_row,
+        beats_per_row=args.beats_per_row,
+        beats_per_bar=args.beats_per_bar,
+        max_rows=args.max_rows,
+        legend=not args.no_legend,
+        bar_numbers=not args.no_bar_numbers,
+        meta=not args.no_meta,
+        title=args.name,
+    )
+    out = args.out or (os.path.splitext(args.input)[0] + ".png")
+    try:
+        written = save_sheet(songs, opts, out)
+    except RuntimeError as e:
+        print("错误: %s" % e, file=sys.stderr)
+        return 1
+    except ValueError as e:
+        print("错误: %s" % e, file=sys.stderr)
+        return 1
+
+    total = sum(len(s.get("notes") or []) for s in songs)
+    print("输入: %s（%d 首, %d 个音）" % (os.path.basename(args.input), len(songs), total))
+    print("版式: %s | 缩放 %g | %s" % (
+        "键位谱" if args.mode == "keys" else "数字谱",
+        args.scale,
+        "白底" if args.light else "黑底",
+    ))
+    for p in written:
+        try:
+            from PIL import Image as _I
+            with _I.open(p) as im:
+                size = "%dx%d" % im.size
+        except Exception:  # pragma: no cover
+            size = "?"
+        print("已写出: %s (%s)" % (p, size))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

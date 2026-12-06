@@ -23,7 +23,25 @@ from .core import (
     write_sky,
 )
 
-__version__ = "1.4.1"
+__version__ = "1.6.0"
+
+# render 子模块依赖 Pillow（可选）。这里不 eager import：
+#   1. 核心转换保持零依赖，没装 Pillow 也能 import 本包；
+#   2. 否则 `python -m muscriptor2sky.render` 会报 sys.modules 警告。
+_RENDER_API = ("RenderOptions", "build_grid", "render_song", "save_sheet")
+
+
+def __getattr__(name):
+    """按需加载图片导出 API（PEP 562）。"""
+    if name in _RENDER_API:
+        from . import render as _render
+        return getattr(_render, name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
+
+def __dir__():
+    return sorted(list(globals()) + list(_RENDER_API))
+
 
 __all__ = [
     "BEAT_SUBDIVISION",
@@ -46,5 +64,9 @@ __all__ = [
     "skyr_parse",
     "sky_to_midi",
     "write_sky",
+    "RenderOptions",
+    "build_grid",
+    "render_song",
+    "save_sheet",
     "__version__",
 ]

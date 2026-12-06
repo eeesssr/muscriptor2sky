@@ -60,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--ppq", type=int, default=480, help="反向模式 MIDI 的 ppq，默认 480")
     ap.add_argument("--note-len", type=float, default=0.25, help="反向模式音符长度（拍），默认 0.25")
     ap.add_argument("--no-preview", action="store_true", help="不打印简谱预览")
+    ap.add_argument(
+        "--png", action="store_true",
+        help="顺便导出一张键位谱图片（需要 Pillow，见 sky2png --help）",
+    )
     return ap
 
 
@@ -150,6 +154,19 @@ def main(argv=None) -> int:
 
     print("-" * 78)
     print("已写出: %s" % out)
+
+    if getattr(args, "png", False):
+        png_out = os.path.splitext(out)[0] + ".png"
+        try:
+            from .render import RenderOptions, read_sky, save_sheet
+            written = save_sheet(read_sky(out), RenderOptions(max_rows=8), png_out)
+        except RuntimeError as e:      # Pillow 没装
+            print("[图片] 跳过: %s" % e)
+        except Exception as e:
+            print("[图片] 导出失败: %s" % e)
+        else:
+            for p in written:
+                print("已写出: %s" % p)
 
     if args.verify:
         try:

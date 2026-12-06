@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "muscriptor2sky"
-version = "1.4.1"
+version = "1.6.0"
 description = "把 MIDI 转换成光遇（Sky: Children of the Light）15 键琴谱 txt，兼容 SkyStudio"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -22,6 +22,8 @@ keywords = [
     "mt3",
     "amt",
     "kalimba",
+    "sheet-to-image",
+    "sheet-render",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -36,7 +38,9 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+# 图片导出（sky2png）需要 Pillow。核心转换保持零依赖，所以这里做成可选。
+image = ["Pillow>=9.0"]
+dev = ["pytest>=7.0", "Pillow>=9.0"]
 
 [project.urls]
 Homepage = "https://github.com/eeesssr/muscriptor2sky"
@@ -46,6 +50,7 @@ Issues = "https://github.com/eeesssr/muscriptor2sky/issues"
 [project.scripts]
 muscriptor2sky = "muscriptor2sky.cli:main"
 sky2midi = "muscriptor2sky.cli:main"
+sky2png = "muscriptor2sky.render:main"
 
 [tool.setuptools]
 packages = ["muscriptor2sky"]
