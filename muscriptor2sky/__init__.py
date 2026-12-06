@@ -23,7 +23,7 @@ from .core import (
     write_sky,
 )
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 
 # render 子模块依赖 Pillow（可选）。这里不 eager import：
 #   1. 核心转换保持零依赖，没装 Pillow 也能 import 本包；

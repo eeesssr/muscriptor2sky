@@ -77,6 +77,23 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     if (done) break;
   }
   console.log('result shown =', await ev('!document.getElementById("result").hidden'));
+
+  // ---- 简谱预览：默认折叠且**没有预生成**
+  const pvOpen = await ev('document.getElementById("preview-box").open');
+  const pvLen = await ev('document.getElementById("preview").textContent.length');
+  console.log('preview details open =', pvOpen);
+  console.log('preview length before expand =', pvLen);
+  if (pvOpen !== false) { console.log('FAIL: 简谱预览应默认折叠'); process.exitCode = 1; }
+  if (pvLen !== 0) { console.log('FAIL: 简谱预览不该预生成'); process.exitCode = 1; }
+
+  // 展开后才生成
+  await ev('document.getElementById("preview-box").open = true; ' +
+           'document.getElementById("preview-box").dispatchEvent(new Event("toggle"))');
+  await sleep(800);
+  const pvLen2 = await ev('document.getElementById("preview").textContent.length');
+  console.log('preview length after expand =', pvLen2);
+  if (!(pvLen2 > 0)) { console.log('FAIL: 展开后应生成简谱'); process.exitCode = 1; }
+
   console.log('img-btn disabled =', await ev('document.getElementById("img-btn").disabled'));
   console.log('img-note =', JSON.stringify(await ev('document.getElementById("img-note").textContent')));
 
