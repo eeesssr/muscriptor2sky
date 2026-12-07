@@ -29,13 +29,23 @@ def _has_pil() -> bool:
 
 
 def _has_cjk_font() -> bool:
-    """当前机器上有没有能画中文的字体。
+    """当前机器的字体能不能真的画出汉字。
 
-    没有的话（比如没装中文字体的 CI runner）所有中文都会被画成空白，
-    凡是"靠文字内容区分两张图"的用例都会假失败，需要提前跳过。
+    只看"有没有字体文件"不够：CI runner 上一般有 DejaVuSans，但它的
+    字符表里没有汉字，中文会被画成空白或 .notdef 方框。所以这里直接
+    渲染两个不同的汉字——字形一样就说明根本没覆盖到汉字。
     """
-    from muscriptor2sky.render import _font_path
-    return _font_path() is not None
+    try:
+        from PIL import Image, ImageDraw
+        from muscriptor2sky.render import _font
+        font = _font(24)
+        a = Image.new("L", (48, 48), 0)
+        b = Image.new("L", (48, 48), 0)
+        ImageDraw.Draw(a).text((4, 4), "中", fill=255, font=font)
+        ImageDraw.Draw(b).text((4, 4), "国", fill=255, font=font)
+    except Exception:
+        return False
+    return a.tobytes() != b.tobytes()
 
 
 def _song(notes, bpm=300.0, name="测试曲", pitch_level=0):
