@@ -28,6 +28,16 @@ def _has_pil() -> bool:
         return False
 
 
+def _has_cjk_font() -> bool:
+    """当前机器上有没有能画中文的字体。
+
+    没有的话（比如没装中文字体的 CI runner）所有中文都会被画成空白，
+    凡是"靠文字内容区分两张图"的用例都会假失败，需要提前跳过。
+    """
+    from muscriptor2sky.render import _font_path
+    return _font_path() is not None
+
+
 def _song(notes, bpm=300.0, name="测试曲", pitch_level=0):
     """按 read_sky 的输出形状造一首曲子。"""
     return {
@@ -248,9 +258,23 @@ def test_render_title_override():
     """-n 覆盖标题时，画出来的图要和原图不同。"""
     if not _has_pil():
         return
+    # 没有中文字体时中文一律画成空白，两张图会逐字节相同 —— 那是字体
+    # 缺失，不是标题没生效，所以这里必须用纯 ASCII 来验证。
+    notes = [_n(i * 400, i % KEY_COUNT) for i in range(8)]
+    a = render_song(_song(notes, name="Original"), RenderOptions(scale=1.0))[0]
+    b = render_song(_song(notes, name="Original"),
+                    RenderOptions(scale=1.0, title="Renamed"))[0]
+    assert a.tobytes() != b.tobytes()
+
+
+def test_render_title_override_cjk():
+    """中文字体存在时，中文标题覆盖同样要生效。"""
+    if not _has_pil() or not _has_cjk_font():
+        return
     notes = [_n(i * 400, i % KEY_COUNT) for i in range(8)]
     a = render_song(_song(notes, name="原名"), RenderOptions(scale=1.0))[0]
-    b = render_song(_song(notes, name="原名"), RenderOptions(scale=1.0, title="新名"))[0]
+    b = render_song(_song(notes, name="原名"),
+                    RenderOptions(scale=1.0, title="新名"))[0]
     assert a.tobytes() != b.tobytes()
 
 
