@@ -11,7 +11,7 @@
         "name": "tempo-changes",
         "fileName": "tempo-changes.mid"
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -58,7 +58,7 @@
         "fileName": "tempo-changes.mid",
         "grid": 0
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -101,7 +101,7 @@
         "fileName": "tempo-changes.mid",
         "grid": 0.125
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -144,7 +144,7 @@
         "fileName": "tempo-changes.mid",
         "transpose": "none"
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -187,7 +187,7 @@
         "fileName": "tempo-changes.mid",
         "pitchLevel": 3
       },
-      "sha256": "ec351a9b20bbde0acfee62d80c89ea62d4095a95f3d7d17aaf27bb01ade7d79a",
+      "sha256": "e49cffb21f1a5816dba2672eaf09e0a46e03de2ec4d17ff7b83512e99dddfb71",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -230,7 +230,7 @@
         "fileName": "tempo-changes.mid",
         "encoding": "utf-8"
       },
-      "sha256": "600290b6f66d950010c6c8450893dd9f91000f92f43e6f17da2aec28141aa7a3",
+      "sha256": "245949ef3c4f081c3cbaba8928debdc3f530f8a0b0283bff407ed78151cd8627",
       "size": 519,
       "info": {
         "transpose": 0,
@@ -273,7 +273,7 @@
         "fileName": "tempo-changes.mid",
         "maxPoly": 2
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,
@@ -316,7 +316,7 @@
         "fileName": "tempo-changes.mid",
         "virtualNotes": true
       },
-      "sha256": "c4101e022fa6ed4683ead650d9abc797f71d77e0bfc01e851ca83249ab4ed2c8",
+      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
       "size": 1040,
       "info": {
         "transpose": 0,

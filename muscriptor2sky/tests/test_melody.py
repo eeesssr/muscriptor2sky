@@ -12,8 +12,8 @@
     用原曲 TempoMap 算出的毫秒去比对输出时间，而输出时间已被重新量化到
     另一个 cell（如 256ms），两套时间轴不可能对上。真实基线是 89.8%~99.3%。
 
-修复：给音符标记「主旋律」身份（每个 onset 的最高音），
-      在复音裁剪与同键合并时无条件优先保留。
+修复：以音域、时值和声部连续性追踪主旋律，
+      再用主旋律优先级、和声评分裁剪复音，并按乐句优化旋律音高映射。
 
 本文件的用例都用合成 MIDI，且每个关键用例都在 v1.4.0 上验证过会失败，
 确保它们真的锁住了这两条代码路径（见文件末尾的 _discriminates_against_v140 说明）。
@@ -21,7 +21,7 @@
 
 import types
 
-from muscriptor2sky.core import Midi, Note, build_keys, midi_to_sky
+from muscriptor2sky.core import Midi, Note, _select_melody, build_keys, midi_to_sky
 
 
 def _args(**kw):
@@ -59,6 +59,15 @@ def test_melody_kept_never_exceeds_total():
     md = info["melody"]
     assert 0 <= md["kept"] <= md["total"]
     assert 0.0 <= md["rate"] <= 100.0
+
+
+def test_melody_selection_favors_coherent_voice_over_isolated_high_notes():
+    notes = []
+    for tick, pitch in zip((0, 480, 960), (64, 65, 67)):
+        notes.append(Note(tick, 420, pitch, 100, 0, 0))
+    for tick, pitch in zip((0, 480, 960), (80, 67, 82)):
+        notes.append(Note(tick, 100, pitch, 70, 0, 1))
+    assert [n.pitch for n in _select_melody(notes, 480)] == [64, 65, 67]
 
 
 # ---------------------------------------------------------------- 同键合并

@@ -11,10 +11,10 @@
         "name": "merge-same-key",
         "fileName": "merge-same-key.mid"
       },
-      "sha256": "cf2b690a7994bfa4e1b875156b75850a508909216523f5d285a2012c5eda6a39",
-      "size": 760,
+      "sha256": "500dd5b863012936cf7b4cd3e16e8d2406ef52dad0928279c9f87bebc2822226",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -23,16 +23,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -59,10 +59,10 @@
         "fileName": "merge-same-key.mid",
         "grid": 0
       },
-      "sha256": "cf2b690a7994bfa4e1b875156b75850a508909216523f5d285a2012c5eda6a39",
-      "size": 760,
+      "sha256": "500dd5b863012936cf7b4cd3e16e8d2406ef52dad0928279c9f87bebc2822226",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -71,16 +71,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -102,10 +102,10 @@
         "fileName": "merge-same-key.mid",
         "grid": 0.125
       },
-      "sha256": "cf2b690a7994bfa4e1b875156b75850a508909216523f5d285a2012c5eda6a39",
-      "size": 760,
+      "sha256": "500dd5b863012936cf7b4cd3e16e8d2406ef52dad0928279c9f87bebc2822226",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -114,16 +114,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -145,8 +145,8 @@
         "fileName": "merge-same-key.mid",
         "transpose": "none"
       },
-      "sha256": "cf2b690a7994bfa4e1b875156b75850a508909216523f5d285a2012c5eda6a39",
-      "size": 760,
+      "sha256": "62621729ca7fc48abeda4ba70abfd5bcd006ff83360eeec6468e64cf6317ce92",
+      "size": 818,
       "info": {
         "transpose": 0,
         "bpm": 120.0,
@@ -157,15 +157,15 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
+          "exact": 1,
+          "octave": 6,
           "snapped": 1,
-          "merged": 5,
+          "merged": 4,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
+        "noteCount": 8,
         "playability": 91.66666666666666,
         "melody": {
           "total": 5,
@@ -186,7 +186,7 @@
           "kind": "keys-in-range"
         }
       ],
-      "expectText": "[{\"name\":\"merge-same-key\",\"author\":\"\",\"arrangedBy\":\"\",\"transcribedBy\":\"\",\"permission\":\"\",\"isComposed\":true,\"bpm\":120.0,\"bitsPerPage\":16,\"pitchLevel\":0,\"isEncrypted\":false,\"songNotes\":[{\"time\":0,\"key\":\"1Key6\"},{\"time\":500,\"key\":\"1Key6\"},{\"time\":1000,\"key\":\"1Key6\"},{\"time\":1000,\"key\":\"1Key13\"},{\"time\":1500,\"key\":\"1Key0\"},{\"time\":1500,\"key\":\"1Key1\"},{\"time\":2000,\"key\":\"1Key6\"}]}]"
+      "expectText": "[{\"name\":\"merge-same-key\",\"author\":\"\",\"arrangedBy\":\"\",\"transcribedBy\":\"\",\"permission\":\"\",\"isComposed\":true,\"bpm\":120.0,\"bitsPerPage\":16,\"pitchLevel\":0,\"isEncrypted\":false,\"songNotes\":[{\"time\":0,\"key\":\"1Key6\"},{\"time\":500,\"key\":\"1Key6\"},{\"time\":1000,\"key\":\"1Key6\"},{\"time\":1000,\"key\":\"1Key13\"},{\"time\":1500,\"key\":\"1Key0\"},{\"time\":1500,\"key\":\"1Key8\"},{\"time\":2000,\"key\":\"1Key6\"},{\"time\":2000,\"key\":\"1Key13\"}]}]"
     },
     {
       "opts": {
@@ -194,10 +194,10 @@
         "fileName": "merge-same-key.mid",
         "pitchLevel": 3
       },
-      "sha256": "6aefddf3587ca18d649be33a0c9d579ea9f449b21a0c5c5dcb54a7da503674ee",
-      "size": 760,
+      "sha256": "9f005dcc663e2a5efe6223afd481f9421062978d81c720afbeaa1fbb0cdfb3b0",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -206,16 +206,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -237,10 +237,10 @@
         "fileName": "merge-same-key.mid",
         "encoding": "utf-8"
       },
-      "sha256": "215b40adefd41a8a25941330cf9e14f20e10595b5344f3dabf1bd33613970fc3",
-      "size": 379,
+      "sha256": "85b12bba608b43002dc14728d4b42b11f020f18c2b49d3543809e9d2e3c849dd",
+      "size": 431,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -249,16 +249,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -280,10 +280,10 @@
         "fileName": "merge-same-key.mid",
         "maxPoly": 2
       },
-      "sha256": "cf2b690a7994bfa4e1b875156b75850a508909216523f5d285a2012c5eda6a39",
-      "size": 760,
+      "sha256": "500dd5b863012936cf7b4cd3e16e8d2406ef52dad0928279c9f87bebc2822226",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -292,16 +292,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 3,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 1,
           "dropped": 2
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -323,10 +323,10 @@
         "fileName": "merge-same-key.mid",
         "virtualNotes": true
       },
-      "sha256": "0f54c6e3c5e0b2d55a68660962cf9160e5661478d0856d90c422356a26131e37",
-      "size": 876,
+      "sha256": "500dd5b863012936cf7b4cd3e16e8d2406ef52dad0928279c9f87bebc2822226",
+      "size": 864,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 120.0,
         "unitMs": 500,
         "timeUnitBeats": 1.0,
@@ -335,17 +335,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
-          "dropped": 0,
-          "virtual": 1
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
+          "dropped": 0
         },
         "drums": 0,
         "src": 12,
         "noteCount": 9,
-        "playability": 91.66666666666666,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -367,10 +366,10 @@
         "fileName": "merge-same-key.mid",
         "bpm": 200
       },
-      "sha256": "b543d6d9ebb11b67dec4efe648b5caaa4ca058c02007ac54aa1317f41411c0af",
-      "size": 752,
+      "sha256": "6d4731afc3babc0a65d624334cdf804f93bd03ab8a8ba13ffed42aad0381b167",
+      "size": 856,
       "info": {
-        "transpose": 0,
+        "transpose": 3,
         "bpm": 200.0,
         "unitMs": 300,
         "timeUnitBeats": 1.0,
@@ -379,16 +378,16 @@
           84
         ],
         "stat": {
-          "exact": 4,
-          "octave": 2,
-          "snapped": 1,
-          "merged": 5,
+          "exact": 8,
+          "octave": 1,
+          "snapped": 0,
+          "merged": 3,
           "dropped": 0
         },
         "drums": 0,
         "src": 12,
-        "noteCount": 7,
-        "playability": 91.66666666666666,
+        "noteCount": 9,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,

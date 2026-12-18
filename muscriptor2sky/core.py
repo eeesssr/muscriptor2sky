@@ -44,6 +44,7 @@ import os
 import re
 import struct
 import sys
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -175,7 +176,7 @@ def read_midi(path: str) -> Midi:
         i = 0
         tick = 0
         status = None
-        active: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        active: Dict[Tuple[int, int], deque] = {}
 
         while i < len(trk):
             delta, i = _read_varlen(trk, i)
@@ -225,14 +226,18 @@ def read_midi(path: str) -> Midi:
                 continue
 
             if hi == 0x90 and d2 > 0:
-                active[(ch, d1)] = (tick, d2)
+                active.setdefault((ch, d1), deque()).append((tick, d2))
             elif hi == 0x80 or (hi == 0x90 and d2 == 0):
-                if (ch, d1) in active:
-                    st, v = active.pop((ch, d1))
+                queue = active.get((ch, d1))
+                if queue:
+                    st, v = queue.popleft()
                     m.notes.append(Note(st, max(tick - st, 1), d1, v, ch, trk_i))
+                    if not queue:
+                        del active[(ch, d1)]
 
-        for (ch, p), (st, v) in active.items():
-            m.notes.append(Note(st, max(division // 4, 1), p, v, ch, trk_i))
+        for (ch, p), queue in active.items():
+            for st, v in queue:
+                m.notes.append(Note(st, max(division // 4, 1), p, v, ch, trk_i))
 
     m.notes.sort(key=lambda n: (n.start, n.pitch))
     return m
@@ -269,6 +274,119 @@ class TempoMap:
 
     def bpm(self) -> int:
         return int(round(60000000.0 / self.segs[0][2]))
+
+    def min_ms_per_beat(self) -> float:
+        return min(s[2] / 1000.0 for s in self.segs)
+
+
+def _select_melody(notes: Sequence[Note], ppq: int) -> List[Note]:
+    """Track a coherent, high-register voice through each phrase."""
+    by_onset: Dict[int, List[Note]] = {}
+    for note in notes:
+        by_onset.setdefault(note.start, []).append(note)
+    onsets = sorted(by_onset)
+    phrases: List[List[List[Note]]] = []
+    for onset in onsets:
+        if not phrases or onset - phrases[-1][-1][0].start > ppq * 2:
+            phrases.append([])
+        phrases[-1].append(sorted(by_onset[onset], key=lambda n: (n.pitch, n.track)))
+
+    selected: List[Note] = []
+    for phrase in phrases:
+        costs: List[List[float]] = []
+        back: List[List[int]] = []
+        for i, candidates in enumerate(phrase):
+            high = max(n.pitch for n in candidates)
+            row = []
+            prev_row = []
+            for j, note in enumerate(candidates):
+                local = round((high - note.pitch) * 0.12 - min(note.dur / float(ppq), 4.0) * 0.12 - note.vel * 0.0005, 9)
+                if i == 0:
+                    row.append(local)
+                    prev_row.append(-1)
+                    continue
+                prev_candidates = phrase[i - 1]
+                options = []
+                for k, prev_note in enumerate(prev_candidates):
+                    leap = abs(note.pitch - prev_note.pitch)
+                    transition = leap * 0.07 + max(0, leap - 7) * 0.35
+                    if note.track != prev_note.track:
+                        transition += 1.25
+                    options.append((round(costs[i - 1][k] + transition + local, 9), k))
+                value, index = min(options)
+                row.append(value)
+                prev_row.append(index)
+            costs.append(row)
+            back.append(prev_row)
+        index = min(range(len(costs[-1])), key=lambda j: costs[-1][j])
+        path = [index]
+        for i in range(len(phrase) - 1, 0, -1):
+            index = back[i][index]
+            path.append(index)
+        for i in range(len(phrase)):
+            selected.append(phrase[i][path[len(phrase) - 1 - i]])
+    return selected
+
+
+def _map_melody_path(melody: Sequence[Note], transpose: int,
+                     keys: Sequence[int], ppq: int) -> Dict[int, int]:
+    """Choose playable melody notes by phrase-level contour optimization."""
+    if not melody:
+        return {}
+    lo, hi = keys[0], keys[-1]
+    phrases: List[List[Note]] = []
+    for note in melody:
+        if not phrases or note.start - phrases[-1][-1].start > ppq * 2:
+            phrases.append([])
+        phrases[-1].append(note)
+    result: Dict[int, int] = {}
+    white = {key % 12 for key in keys}
+    for phrase in phrases:
+        candidates_by_note: List[List[int]] = []
+        for note in phrase:
+            pitch = note.pitch + transpose
+            candidates = []
+            for key in keys:
+                delta = abs((key - pitch) % 12)
+                pc_distance = min(delta, 12 - delta)
+                if pc_distance <= (0 if pitch % 12 in white else 1):
+                    candidates.append(key)
+            candidates_by_note.append(candidates or [fold(pitch, lo, hi)])
+        costs: List[List[float]] = []
+        back: List[List[int]] = []
+        for i, (note, candidates) in enumerate(zip(phrase, candidates_by_note)):
+            pitch = note.pitch + transpose
+            row, prev_row = [], []
+            for j, key in enumerate(candidates):
+                delta = abs((key - pitch) % 12)
+                pc_distance = min(delta, 12 - delta)
+                local = round(pc_distance * 0.6 + abs(key - pitch) / 12.0 * 0.15, 9)
+                if i == 0:
+                    row.append(local)
+                    prev_row.append(-1)
+                    continue
+                previous_pitch = phrase[i - 1].pitch + transpose
+                options = []
+                for k, previous_key in enumerate(candidates_by_note[i - 1]):
+                    src_interval = pitch - previous_pitch
+                    out_interval = key - previous_key
+                    transition = abs(out_interval - src_interval) * 0.2
+                    if src_interval and out_interval and (src_interval > 0) != (out_interval > 0):
+                        transition += 2.0
+                    options.append((round(costs[i - 1][k] + local + transition, 9), k))
+                value, index = min(options)
+                row.append(value)
+                prev_row.append(index)
+            costs.append(row)
+            back.append(prev_row)
+        index = min(range(len(costs[-1])), key=lambda j: costs[-1][j])
+        path = [index]
+        for i in range(len(phrase) - 1, 0, -1):
+            index = back[i][index]
+            path.append(index)
+        for i, (note, candidate_index) in enumerate(zip(phrase, reversed(path))):
+            result[id(note)] = candidates_by_note[i][candidate_index]
+    return result
 
 
 # ============================================================ 音高映射
@@ -631,40 +749,17 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
     if not notes:
         return [], {"error": "没有可用音符"}
 
-    # ============ 关键修改：标记主旋律音符 ============
-    # 旋律声部 = 每个起始点的最高音。移调量和黑键方向都只由它决定。
-    by_onset: Dict[int, List[int]] = {}
-    for n in notes:
-        by_onset.setdefault(n.start, []).append(n.pitch)
-
-    # 记录哪些音符是主旋律（每个时刻的最高音）。
-    # 先建 (start, pitch) -> 音符 的索引，避免 O(onset x notes) 的嵌套扫描
-    # （Flower Dance 是 1314 x 2584，两百万次比较）。
-    first_at: Dict[Tuple[int, int], Note] = {}
-    for n in notes:
-        key = (n.start, n.pitch)
-        if key not in first_at:      # 同一位置同音高有多个音符时只取第一个
-            first_at[key] = n
-    melody_note_ids = set()
-    for start_tick, pitches in by_onset.items():
-        n = first_at.get((start_tick, max(pitches)))
-        if n is not None:
-            melody_note_ids.add(id(n))
-
-    melody = [max(v) for _, v in sorted(by_onset.items())]
+    melody_notes = _select_melody(notes, ppq)
+    melody_note_ids = {id(n) for n in melody_notes}
+    melody = [n.pitch for n in melody_notes]
 
     if args.transpose == "none":
         transpose = 0
     else:
-        beat_len = ppq / 4.0
-        # 移调量的评分只关心「旋律会不会被改坏」——15 键是一台旋律乐器，
-        # 低音区本来就要被折叠，让它参与决策只会把旋律挤出可弹音域。
-        # 实测 5 份真实 MIDI：只用旋律决定移调 -> 旋律正确率 80.7%；
-        # 用全部音符 -> 72.9%（低音把移调量拖偏了）。
-        weighted = [(p, 1.0) for p in melody]
-        if not weighted:
-            weighted = [(n.pitch, (n.dur / beat_len) ** 0.5) for n in notes]
+        weighted = [(n.pitch, 1.0 if id(n) in melody_note_ids else 0.2) for n in notes]
         transpose = pick_transpose(weighted, key_pcs, lo, hi)
+
+    melody_targets = _map_melody_path(melody_notes, transpose, keys, ppq)
 
     # 旋律走向（黑键吸附平局时用）
     ordered = sorted(notes, key=lambda n: (n.start, n.pitch))
@@ -695,7 +790,7 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
     out: List[SkyNote] = []
     stat = {"exact": 0, "octave": 0, "snapped": 0, "merged": 0, "dropped": 0}
 
-    # 主旋律存活统计：melody_note_ids 里的音符有多少真的写进了输出。
+    # 主旋律存活统计：连续声部追踪选中的音符有多少写进了输出。
     # 这个计数必须在这里累加（而不是事后从 SkyNote 反推）——因为
     # SkyNote.src_pitch 存的是「吸附后的音高 - 移调量」，原始音符身份已经丢了，
     # 从输出反推只能靠猜，历史上就因此量出过「保留率 0.8%」这种假数字。
@@ -736,7 +831,7 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
     #       且对应的 bpm = 60000/cell 落在合理范围。
     # 原曲最细音符在墙钟上是 finest_beats * old_cell 毫秒，
     # 所以 cell 取它即可（再吸附到整数）。
-    finest_ms = max(1.0, finest_beats * old_cell)
+    finest_ms = max(1.0, finest_beats * (old_cell if args.bpm else tmap.min_ms_per_beat()))
     cell_ms = max(1, int(round(finest_ms)))
     # 若吸附后不能整除最细音符，向上取能整除的
     if cell_ms > 1 and abs(cell_ms - finest_ms) > 0.4:
@@ -782,7 +877,11 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
         bass_pc = min(r[2] for r in raw) % 12 if raw else None
         picked = []
         for (n, q, folded, is_scale, prefer_up, is_melody) in raw:
-            if is_scale:
+            melody_target = melody_targets.get(id(n))
+            if melody_target is not None:
+                k = melody_target
+                how = "snapped" if folded % 12 not in key_pcs else ("octave" if q != k else "exact")
+            elif is_scale:
                 k = folded
                 how = "octave" if q != folded else "exact"
             else:
@@ -799,18 +898,22 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
             melody_picks = [p for p in picked if p[4]]  # is_melody = True
             accomp_picks = [p for p in picked if not p[4]]
 
-            # 主旋律全部保留
-            kept = melody_picks.copy()
+            # 主旋律优先，网格碰撞时也必须服从明确的复音上限。
+            melody_picks.sort(key=lambda p: (p[0].vel, p[0].dur), reverse=True)
+            kept = melody_picks[:args.max_poly]
 
             # 剩余名额给伴奏
             remaining_slots = args.max_poly - len(kept)
             if remaining_slots > 0 and accomp_picks:
-                hi_p = max(p[1] for p in accomp_picks)
-                lo_p = min(p[1] for p in accomp_picks)
+                bass_pc = min(p[1] for p in picked) % 12
+                melody_pc = kept[0][1] % 12 if kept else None
 
                 def salient(it):
                     n, k, how, q, is_mel = it
-                    return n.vel + (1000 if k == hi_p else 0) + (900 if k == lo_p else 0)
+                    rel_bass = (k - bass_pc) % 12
+                    rel_melody = (k - melody_pc) % 12 if melody_pc is not None else -1
+                    harmony = rel_bass in (0, 3, 4, 7, 8, 9) or rel_melody in (0, 3, 4, 7, 8, 9)
+                    return n.vel * 0.05 + min(n.dur / float(ppq), 4.0) + (3.0 if k % 12 == bass_pc else 0.0) + (2.0 if harmony else 0.0)
 
                 accomp_sorted = sorted(accomp_picks, key=salient, reverse=True)
                 kept.extend(accomp_sorted[:remaining_slots])
@@ -835,7 +938,7 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
         # 旧拍位置 -> 墙钟毫秒（用原始 bpm 的 cell），再按新 bpm 的 cell 量化。
         # 这样 bpm 被放大 k 倍时，拍位置相应缩小 k 倍，总时长保持不变，
         # 同时 time 全是新 cell 的整数倍 -> gcd == cell -> 播放速度准确。
-        wall_ms = beat_pos * old_cell
+        wall_ms = beat_pos * old_cell if args.bpm else tmap.to_ms(beat_pos * ppq)
         ms = int(round(wall_ms / unit_ms)) * unit_ms
         ms = max(0, ms)
         # 虚音模式：对没被吸附到「正确」白键的黑键音，额外补两个键凑差音。
@@ -896,7 +999,7 @@ def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
         "src": len(notes),
         # 可弹性：旋律里有多少音是黑键（15 键琴弹不出来）
         "playability": 100.0 * (1.0 - stat["snapped"] / max(1, len(notes))) if notes else 0.0,
-        # 主旋律存活率：每个 onset 的最高音有多少真的出现在输出里。
+        # 主旋律存活率：连续声部追踪选中的音符有多少出现在输出里。
         # 1.4.1 之前同键合并与复音裁剪会无声吃掉一部分主旋律。
         "melody": {
             "total": len(melody_note_ids),

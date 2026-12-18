@@ -221,7 +221,7 @@ def midi_merge_same_key() -> bytes:
 
 
 def midi_maxpoly_drop() -> bytes:
-    """6 音和弦，主旋律是每个 onset 的最高音；maxPoly=1/2 时伴奏被丢弃，
+    """6 音和弦，主旋律由音域和连续性追踪；maxPoly=1/2 时伴奏被丢弃，
     但主旋律必须 100% 保留。"""
     chords = [
         [60, 64, 67, 72, 76, 79],
@@ -258,6 +258,11 @@ def midi_tempo_changes() -> bytes:
 def midi_single_note() -> bytes:
     """只有一个音符的边界用例。"""
     return _simple([(0, 60, PPQ)])
+
+
+def midi_overlapping_same_pitch() -> bytes:
+    """同一轨道重叠触发同音高，两个 note-off 应按 FIFO 配对。"""
+    return _simple([(0, 60, 240), (120, 60, 240)])
 
 
 def midi_empty() -> bytes:
@@ -443,6 +448,15 @@ CASES = [
         "expectTextGroups": ["default"],
     },
     {
+        "slug": "overlapping-same-pitch",
+        "source": "synthetic",
+        "description": "重叠同音高起音应分别保留",
+        "midi": midi_overlapping_same_pitch,
+        "checks": {
+            "default": [{"kind": "notes-at-least", "min": 2}],
+        },
+    },
+    {
         "slug": "empty-midi",
         "source": "synthetic",
         "description": "空 MIDI（只有 end-of-track），midiToSky 应返回空音符 + error",
@@ -476,12 +490,11 @@ CASES = [
                 {"kind": "stat-min", "field": "snapped", "min": 100},
                 {"kind": "keys-in-range"},
             ],
-            # 注意：maxPoly 是软上限。多个 onset 被 grid 量化进同一个拍桶后，
-            # 每个 onset 的主旋律音都必须保留（main-melody-first 规则优先于上限），
-            # 所以和弦峰值可能超过 maxPoly。这里只断言「确实丢了伴奏」。
+            # 网格碰撞也必须遵守 maxPoly 硬上限。
             "max-poly-2": [
                 {"kind": "stat-min", "field": "dropped", "min": 1},
                 {"kind": "melody-all-kept"},
+                {"kind": "max-poly-at-most", "max": 2},
             ],
             "virtual-notes": [{"kind": "stat-min", "field": "virtual", "min": 1}],
             "bpm-200": [{"kind": "bpm", "equals": 800.0}],

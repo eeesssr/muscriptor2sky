@@ -1,0 +1,397 @@
+{
+  "slug": "overlapping-same-pitch",
+  "source": "synthetic",
+  "description": "重叠同音高起音应分别保留",
+  "ppq": 480,
+  "midiSha256": "ab028520e6b8b2755be1f2e12080360d554565e781f4444a9c79d082c6f031aa",
+  "midiB64": "TVRoZAAAAAYAAAABAeBNVHJrAAAAHgD/UQMHoSAAwAAAkDxkeJA8ZHiAPEB4gDxAAP8vAA==",
+  "cases": [
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid"
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "default",
+      "checks": [
+        {
+          "kind": "notes-at-least",
+          "min": 2
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "grid": 0
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "grid-0",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "grid": 0.125
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "grid-0.125",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "transpose": "none"
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "transpose-none",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "pitchLevel": 3
+      },
+      "sha256": "67a06c024fb97fd68f0cb54e203a447e6a405ebd0b8e47f2e885b210add1a0a5",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 3,
+        "gridOk": true
+      },
+      "name": "pitch-level-3",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "encoding": "utf-8"
+      },
+      "sha256": "104c9e9ac5380a8b479d57528d2533eacfdad9a6f6dd04159c4ca844138fcb1d",
+      "size": 246,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "encoding-utf8",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "maxPoly": 2
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "max-poly-2",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "virtualNotes": true
+      },
+      "sha256": "dd2a97e82e62349ef4b8c2d8606eafc5ce6300f20c6bfada6e6a03a7aed65787",
+      "size": 494,
+      "info": {
+        "transpose": 0,
+        "bpm": 480.0,
+        "unitMs": 125,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "virtual-notes",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "overlapping-same-pitch",
+        "fileName": "overlapping-same-pitch.mid",
+        "bpm": 200
+      },
+      "sha256": "38a9678a0ffb4eda202475979c3c647169b59dc62dab8dfab83551988621fd49",
+      "size": 492,
+      "info": {
+        "transpose": 0,
+        "bpm": 800.0,
+        "unitMs": 75,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 2,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 2,
+        "noteCount": 2,
+        "playability": 100.0,
+        "melody": {
+          "total": 2,
+          "kept": 2,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "bpm-200",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    }
+  ]
+}

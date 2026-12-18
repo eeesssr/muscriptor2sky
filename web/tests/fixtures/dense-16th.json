@@ -11,8 +11,8 @@
         "name": "dense-16th",
         "fileName": "dense-16th.mid"
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -23,8 +23,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -57,8 +57,8 @@
         "fileName": "dense-16th.mid",
         "grid": 0
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -69,8 +69,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -100,8 +100,8 @@
         "fileName": "dense-16th.mid",
         "grid": 0.125
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -112,8 +112,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -143,8 +143,8 @@
         "fileName": "dense-16th.mid",
         "transpose": "none"
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -155,8 +155,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -186,8 +186,8 @@
         "fileName": "dense-16th.mid",
         "pitchLevel": 3
       },
-      "sha256": "5bf905856dc834a28d234a310fc81e12dea35886b97e3cfeb41429dc24b59a90",
-      "size": 2138,
+      "sha256": "7afdfe3807d33ab3845e08d9c170e97e95597f3653d0cab74ad7308521689600",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -198,8 +198,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -229,8 +229,8 @@
         "fileName": "dense-16th.mid",
         "encoding": "utf-8"
       },
-      "sha256": "27d108e629417505fd04712dc8b760b37375b7eef1b8b9ee2ae485a8cd05384b",
-      "size": 1068,
+      "sha256": "8719bc720f4bb4fea1b5a8eece7a23342bc0d19ac9679b2f8eacdaccbc63a25d",
+      "size": 1077,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -241,8 +241,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -272,8 +272,8 @@
         "fileName": "dense-16th.mid",
         "maxPoly": 2
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -284,8 +284,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -315,8 +315,8 @@
         "fileName": "dense-16th.mid",
         "virtualNotes": true
       },
-      "sha256": "6d858a3fdb8f129286f9f4d2c4a5d5c17efd96dc98f43fb1dbc4f5913a1847db",
-      "size": 2138,
+      "sha256": "2da822dbf5a07a4f3fb5be9c8bf30d9e5acfc7508768769f653edc723b62972e",
+      "size": 2156,
       "info": {
         "transpose": 0,
         "bpm": 480.0,
@@ -327,8 +327,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
@@ -358,8 +358,8 @@
         "fileName": "dense-16th.mid",
         "bpm": 200
       },
-      "sha256": "0b3f4737758ef9734231ba0fcbc3c0e8045a99dc29a89d8e2d131e06b1be0d08",
-      "size": 2124,
+      "sha256": "7c620fd9bedacf915ea0bb7eaf22118f1ae39718767a1ec6fdc66d5f105ade63",
+      "size": 2142,
       "info": {
         "transpose": 0,
         "bpm": 800.0,
@@ -370,8 +370,8 @@
           84
         ],
         "stat": {
-          "exact": 31,
-          "octave": 1,
+          "exact": 16,
+          "octave": 16,
           "snapped": 0,
           "merged": 0,
           "dropped": 0
