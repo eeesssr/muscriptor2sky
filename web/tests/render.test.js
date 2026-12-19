@@ -106,10 +106,27 @@ test('细网格压缩空列，不能合并不同时间的音', () => {
 
 // ------------------------------------------------------------ 版式
 
-test('默认每行列数：键位谱比数字谱少', () => {
-  assert.ok(R.defaultColsPerRow('keys') < R.defaultColsPerRow('numbers'));
-  assert.strictEqual(R.defaultColsPerRow('keys'), 16);
-  assert.strictEqual(R.defaultColsPerRow('numbers'), 32);
+test('两种谱默认每行 8 格，超长曲仍是一张，绘制分段连续', () => {
+  for (const mode of ['keys', 'numbers']) {
+    assert.equal(R.defaultColsPerRow(mode), 8);
+    const P = R.plan(song(series(4801, 400), 300), { mode });
+    assert.equal(P.pageCount, 1);
+    assert.equal(P.colsPerRow, 8);
+    assert.equal(P.totalRows, 601);
+    const strips = [...R.pageStrips(P, 0)];
+    assert.ok(strips.length > 1);
+    let rows = 0, pixels = 0;
+    for (const strip of strips) {
+      assert.equal(strip.startRow, rows);
+      assert.ok(strip.height > 0 && strip.height < 1500);
+      pixels += strip.height;
+      rows = strip.stopRow;
+    }
+    assert.equal(pixels, P.height);
+    assert.equal(rows, P.totalRows);
+    assert.equal(strips.filter(s => s.first).length, 1);
+    assert.equal(strips.filter(s => s.last).length, 1);
+  }
 });
 
 test('plan 尺寸与 Python 版一致（键位谱 scale=1）', () => {

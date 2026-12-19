@@ -203,7 +203,7 @@
   }
 
   function defaultColsPerRow(mode) {
-    return mode === 'keys' ? 16 : 32;
+    return 8;
   }
 
   // ============================================================ 版式
@@ -274,6 +274,7 @@
 
     var barCols = Math.max(1, pyRound(opts.beatsPerBar * grid.cellsPerBeat));
     var totalCols = Math.max(1, grid.totalCols);
+    if (!Number.isFinite(totalCols) || totalCols > 2000000) throw new Error('乐谱留白过长，请检查琴谱时间');
     var totalRows = Math.max(1, Math.ceil(totalCols / colsPerRow));
 
     var rowsPerPage = opts.maxRows > 0 ? opts.maxRows : totalRows;
@@ -378,7 +379,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = colors.fg;
-    for (var i = 0; i < keys.length && i < 8; i++) {
+    for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var deg = (k >= 0 && k < DEGREE_NAMES.length) ? DEGREE_NAMES[k] : '?';
       ctx.fillText(deg, x + m.colW / 2, y + i * lh + lh / 2);
@@ -407,8 +408,20 @@
     ctx.restore();
   }
 
+  function fitText(ctx, text, width) {
+    text = String(text);
+    if (ctx.measureText(text).width <= width) return text;
+    var chars = Array.from(text), lo = 0, hi = chars.length;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      if (ctx.measureText(chars.slice(0, mid).join('') + '…').width <= width) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo ? chars.slice(0, lo).join('') + '…' : '';
+  }
+
   /** 把一页画到给定的 canvas 上。 */
-  function drawPage(canvas, song, P, pageIndex) {
+  function drawPage(canvas, song, P, pageIndex, strip) {
     var opts = P.opts;
     var m = P.m;
     var grid = P.grid;
@@ -416,8 +429,10 @@
     var colors = opts.light ? LIGHT : DARK;
 
     canvas.width = P.width;
-    canvas.height = P.pages[pageIndex].height;
-    var ctx = canvas.getContext('2d');
+    var page = strip || P.pages[pageIndex];
+    canvas.height = page.height;
+    var ctx = canvas.getContext('2d', { willReadFrequently: !!strip });
+    if (!ctx || !canvas.width || !canvas.height) throw new Error('画布不可用，请尝试分页导出');
 
     ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, P.width, canvas.height);
@@ -425,13 +440,14 @@
     var y = P.margin;
 
     // ---------- 头部
-    if (opts.meta) {
+    if (opts.meta && (!strip || strip.first)) {
+      var textW = P.width - P.margin * 2 - P.barNumW - P.legendW - (P.legendW ? 10 * s : 0);
       var title = opts.title !== null ? opts.title : (song.name || '');
       ctx.font = font(m.fsTitle);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = colors.fg;
-      ctx.fillText(title, P.margin + P.barNumW, y);
+      ctx.fillText(fitText(ctx, title, textW), P.margin + P.barNumW, y);
 
       if (opts.mode === 'keys' && opts.legend) {
         drawLegend(ctx, m, colors, P.width - P.margin - P.legendW, y);
@@ -451,15 +467,14 @@
 
       ctx.font = font(m.fsMeta);
       ctx.fillStyle = colors.dim;
-      ctx.fillText(bits.join(' \u00b7 '), P.margin + P.barNumW, y);
+      ctx.fillText(fitText(ctx, bits.join(' \u00b7 '), textW), P.margin + P.barNumW, y);
       y += m.fsMeta * 2.0 + 12.0 * s;
     }
 
     // ---------- 谱面
     // 用 head_h 而不是当前的 y：图例比标题行高时，谱面要整体下移让开
     var bodyTop = P.margin + P.headH;
-    var rowY = bodyTop;
-    var page = P.pages[pageIndex];
+    var rowY = strip ? strip.rowY : bodyTop;
     var lw = Math.max(1, pyRound(s * 0.75));
 
     for (var rowIdx = page.startRow; rowIdx < page.stopRow; rowIdx++) {
@@ -505,7 +520,7 @@
     }
 
     // ---------- 页脚
-    if (P.pageCount > 1) {
+    if (P.pageCount > 1 && (!strip || strip.last)) {
       ctx.font = font(m.fsSmall);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
@@ -542,6 +557,80 @@
     return all;
   }
 
+  // Each strip ends in the gap after a complete row. All strips share one
+  // PNG header and deflate stream, so tall scores never need a tall canvas.
+  function* pageStrips(P, pageIndex) {
+    var page = P.pages[pageIndex], start = page.startRow;
+    var rowTop = P.margin + P.headH, y = rowTop, top = 0;
+    for (var r = start; r < page.stopRow; r++) {
+      y += P.rowHeights[r] + P.m.rowGap;
+      var last = r + 1 === page.stopRow;
+      var bottom = last ? page.height : Math.round(y - P.m.rowGap / 2);
+      if (!last && bottom - top < 1024) continue;
+      yield { first: top === 0, last: last, startRow: start, stopRow: r + 1,
+              rowY: rowTop - top, height: bottom - top };
+      top = bottom;
+      rowTop = y;
+      start = r + 1;
+    }
+  }
+
+  var crcTable = new Uint32Array(256);
+  for (var k = 0; k < 256; k++) {
+    var crc = k;
+    for (var bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    crcTable[k] = crc;
+  }
+
+  function pngChunk(tag, bytes) {
+    var buf = new Uint8Array(12 + bytes.length);
+    var view = new DataView(buf.buffer);
+    view.setUint32(0, bytes.length);
+    for (var j = 0; j < 4; j++) buf[4 + j] = tag.charCodeAt(j);
+    buf.set(bytes, 8);
+    var c = 0xffffffff;
+    for (var i = 4; i < buf.length - 4; i++) c = crcTable[(c ^ buf[i]) & 255] ^ (c >>> 8);
+    view.setUint32(buf.length - 4, c ^ 0xffffffff);
+    return buf;
+  }
+
+  async function pagePng(canvas, song, P, index, cancelled) {
+    var h = P.pages[index].height, w = P.width;
+    if (typeof CompressionStream === 'undefined' || h <= 1024) {
+      drawPage(canvas, song, P, index);
+      return toBlob(canvas);
+    }
+    if (!(w > 0 && h > 0 && w <= 65535 && h <= 0x7fffffff)) throw new Error('图片尺寸过大');
+    var header = new Uint8Array(13), view = new DataView(header.buffer);
+    view.setUint32(0, w);
+    view.setUint32(4, h);
+    header[8] = 8; // grayscale, all supported palettes are monochrome
+    var deflater = new CompressionStream('deflate');
+    var writer = deflater.writable.getWriter();
+    var compressed = new Response(deflater.readable).arrayBuffer();
+    try {
+      for (var band of pageStrips(P, index)) {
+        if (cancelled && cancelled()) throw new Error('已取消导出');
+        drawPage(canvas, song, P, index, band);
+        var rgba = canvas.getContext('2d').getImageData(0, 0, w, band.height).data;
+        var gray = new Uint8Array((w + 1) * band.height);
+        for (var y = 0, p = 0, q = 0; y < band.height; y++) {
+          q++; // PNG filter type 0 at the beginning of each scan line
+          for (var x = 0; x < w; x++, p += 4) gray[q++] = rgba[p];
+        }
+        await writer.write(gray);
+      }
+      await writer.close();
+      var data = new Uint8Array(await compressed);
+      return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),
+                       pngChunk('IHDR', header), pngChunk('IDAT', data),
+                       pngChunk('IEND', new Uint8Array(0))], { type: 'image/png' });
+    } catch (e) {
+      await Promise.all([writer.abort(e).catch(function () {}), compressed.catch(function () {})]);
+      throw e;
+    }
+  }
+
   /** canvas -> Blob（PNG）。 */
   function toBlob(canvas) {
     return new Promise(function (resolve, reject) {
@@ -566,7 +655,7 @@
   }
 
   return {
-    VERSION: '1.7.0_web',
+    VERSION: '1.7.1_web',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,
@@ -579,6 +668,8 @@
     normalizeOpts: normalizeOpts,
     defaultColsPerRow: defaultColsPerRow,
     drawPage: drawPage,
+    pageStrips: pageStrips,
+    pagePng: pagePng,
     renderSong: renderSong,
     renderSongs: renderSongs,
     toBlob: toBlob,

@@ -43,6 +43,8 @@ import argparse
 import math
 import os
 import sys
+import struct
+import zlib
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
@@ -162,11 +164,20 @@ def _fmt_num(v: float) -> str:
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
-def _draw_text(draw, xy, text, font, fill, anchor: str = "la") -> None:
+def _draw_text(draw, xy, text, font, fill, anchor: str = "la", max_width=None) -> None:
     """手工对齐，不依赖 font 的 anchor 支持（内置位图字体没有 anchor）。"""
     if not text:
         return
     try:
+        if max_width is not None and draw.textlength(text, font=font) > max_width:
+            lo, hi = 0, len(text)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if draw.textlength(text[:mid] + "…", font=font) <= max_width:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            text = text[:lo] + "…" if lo else ""
         l, t, r, b = draw.textbbox((0, 0), text, font=font)
     except Exception:  # pragma: no cover - 极旧 Pillow
         l, t, r, b = 0, 0, 0, 0
@@ -272,7 +283,7 @@ class RenderOptions:
     mode: str = "keys"          # keys | numbers
     scale: float = 2.0
     light: bool = False
-    cols_per_row: int = 0       # 0 = 按 mode 取默认
+    cols_per_row: int = 0       # 0 = 默认每行 8 格
     beats_per_row: int = 0      # >0 时优先于 cols_per_row
     beats_per_bar: int = 4
     max_rows: int = 0           # 0 = 单张长图
@@ -283,7 +294,7 @@ class RenderOptions:
 
 
 def default_cols_per_row(mode: str) -> int:
-    return 16 if mode == "keys" else 32
+    return 8
 
 
 # ============================================================ 版式
@@ -349,11 +360,19 @@ def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object
 
 
 def _iter_pages(song: dict, opts: RenderOptions) -> Iterator[Tuple[object, int]]:
-    """依次产生图像和本曲页数，保存长曲时不需要常驻所有页面。"""
+    """供内存 API 使用，一页对应一张完整的 Pillow 图像。"""
+    for image, pages, _, _ in _iter_strips(song, opts, 0):
+        yield image, pages
+
+
+def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
+    """输出像素带、曲目页数、当前页完整高度、是否为本页最后一带。"""
     Image, ImageDraw, _ = _require_pil()
     colors = LIGHT if opts.light else DARK
     s = float(opts.scale)
 
+    if not math.isfinite(s) or s <= 0:
+        raise ValueError("缩放倍数应为正数")
     grid = build_grid(song)
     m = _metrics(s, opts.mode, grid.max_chord)
     col_step = m["col_w"] + m["col_gap"]
@@ -368,6 +387,8 @@ def _iter_pages(song: dict, opts: RenderOptions) -> Iterator[Tuple[object, int]]
 
     bar_cols = max(1, int(round(opts.beats_per_bar * grid.cells_per_beat)))
     total_cols = max(1, grid.total_cols)
+    if total_cols > 2_000_000:
+        raise ValueError("乐谱留白过长，请检查琴谱时间")
     total_rows = max(1, (total_cols + cols_per_row - 1) // cols_per_row)
 
     rows_per_page = opts.max_rows if opts.max_rows > 0 else total_rows
@@ -411,85 +432,93 @@ def _iter_pages(song: dict, opts: RenderOptions) -> Iterator[Tuple[object, int]]
         hs = row_heights[start:start + rows_per_page]
         body_h = sum(hs) + len(hs) * m["row_gap"]
         height = math.ceil(margin * 2 + head_h + body_h + foot_h)
-        img = Image.new("RGB", (width, max(1, height)), colors["bg"])
-        d = ImageDraw.Draw(img)
-        y = margin
+        if width > 65535 or height > 0x7fffffff:
+            raise ValueError("图片尺寸过大，请降低缩放倍数或减少列数")
+        # 仅在两行之间切分，按绝对坐标取整，不累计像素误差。
+        top = first = 0
+        row_top = margin + head_h
+        bottom_y = row_top
+        for r, rh in enumerate(hs):
+            bottom_y += rh + m["row_gap"]
+            last = r + 1 == len(hs)
+            bottom = height if last else round(bottom_y - m["row_gap"] / 2)
+            if not last and (not strip_height or bottom - top < strip_height):
+                continue
+            img = Image.new("RGB", (width, bottom - top), colors["bg"])
+            d = ImageDraw.Draw(img)
+            y = margin
 
-        # ---------- 头部
-        if opts.meta:
-            title = opts.title if opts.title is not None else (song.get("name") or "")
-            _draw_text(d, (margin + bar_num_w, y), title,
-                       _font(int(m["fs_title"])), colors["fg"], anchor="la")
+            # ---------- 头部
+            if top == 0 and opts.meta:
+                text_w = width - margin * 2 - bar_num_w - legend_w - (10 * s if legend_w else 0)
+                title = opts.title if opts.title is not None else (song.get("name") or "")
+                _draw_text(d, (margin + bar_num_w, y), title,
+                           _font(int(m["fs_title"])), colors["fg"], anchor="la", max_width=text_w)
 
-            if opts.mode == "keys" and opts.legend:
-                _draw_legend(d, m, colors, width - margin - legend_w, y)
-            y += m["fs_title"] * 1.7
+                if opts.mode == "keys" and opts.legend:
+                    _draw_legend(d, m, colors, width - margin - legend_w, y)
+                y += m["fs_title"] * 1.7
 
-            bpm = float(song.get("bpm") or 300.0)
-            if bpm <= 0:
-                bpm = 300.0
-            bits = [
-                "谱面 BPM " + _fmt_num(bpm),
-                "%d 音" % len(song.get("notes") or []),
-                _fmt_duration(grid.duration_ms),
-            ]
-            if grid.cell_ms > 60000.0 / bpm + 1e-6:
-                bits.append("约 %s ms/格" % _fmt_num(grid.cell_ms))
-            pl = int(song.get("pitchLevel") or 0)
-            bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
-            _draw_text(d, (margin + bar_num_w, y), " · ".join(bits),
-                       _font(int(m["fs_meta"])), colors["dim"], anchor="la")
-            y += m["fs_meta"] * 2.0 + 12.0 * s
+                bpm = float(song.get("bpm") or 300.0)
+                if bpm <= 0:
+                    bpm = 300.0
+                bits = [
+                    "谱面 BPM " + _fmt_num(bpm),
+                    "%d 音" % len(song.get("notes") or []),
+                    _fmt_duration(grid.duration_ms),
+                ]
+                if grid.cell_ms > 60000.0 / bpm + 1e-6:
+                    bits.append("约 %s ms/格" % _fmt_num(grid.cell_ms))
+                pl = int(song.get("pitchLevel") or 0)
+                bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
+                _draw_text(d, (margin + bar_num_w, y), " · ".join(bits),
+                           _font(int(m["fs_meta"])), colors["dim"], anchor="la", max_width=text_w)
+                y += m["fs_meta"] * 2.0 + 12.0 * s
 
-        # ---------- 谱面
-        # 用 head_h 而不是当前的 y：图例比标题行高时，谱面要整体下移让开
-        body_top = margin + head_h
-        row_y = body_top
-        for r in range(rows_per_page):
-            row_idx = page * rows_per_page + r
-            if row_idx >= total_rows:
-                break
-            rh = row_heights[row_idx]
-            first_col = row_idx * cols_per_row
-            last_col = min(first_col + cols_per_row, total_cols)
+            row_y = row_top - top
+            for row_idx in range(start + first, start + r + 1):
+                rh = row_heights[row_idx]
+                first_col = row_idx * cols_per_row
+                last_col = min(first_col + cols_per_row, total_cols)
 
-            if opts.bar_numbers:
-                bar_no = first_col // bar_cols + 1
-                _draw_text(d, (margin, row_y + rh / 2.0), "[%d]" % bar_no,
-                           _font(int(m["fs_small"])), colors["dim"], anchor="lm")
+                if opts.bar_numbers:
+                    bar_no = first_col // bar_cols + 1
+                    _draw_text(d, (margin, row_y + rh / 2.0), "[%d]" % bar_no,
+                               _font(int(m["fs_small"])), colors["dim"], anchor="lm")
 
-            base_x = margin + bar_num_w
-            for cidx in range(first_col, last_col):
-                cx = base_x + (cidx - first_col) * col_step
-                keys = grid.columns.get(cidx) or []
-                if opts.mode == "keys":
-                    _draw_key_grid(d, m, colors, cx, row_y, keys)
-                else:
-                    _draw_numbers(d, m, colors, cx, row_y, keys)
+                base_x = margin + bar_num_w
+                for cidx in range(first_col, last_col):
+                    cx = base_x + (cidx - first_col) * col_step
+                    keys = grid.columns.get(cidx) or []
+                    if opts.mode == "keys":
+                        _draw_key_grid(d, m, colors, cx, row_y, keys)
+                    else:
+                        _draw_numbers(d, m, colors, cx, row_y, keys)
 
-            # 小节线（含收尾线）
-            line_top = row_y - 3.0 * s
-            line_h = rh + 6.0 * s
-            lw = max(1, int(round(s * 0.75)))
-            marks = [c for c in range(first_col, last_col) if c % bar_cols == 0]
-            if last_col not in marks:
-                marks.append(last_col)
-            for cidx in marks:
-                lx = base_x + (cidx - first_col) * col_step - m["col_gap"] / 2.0
-                if cidx > first_col:
-                    lx -= s * 0.5
-                d.rectangle([lx, line_top, lx + lw, line_top + line_h],
-                            fill=colors["line"])
+                # 小节线（含收尾线）
+                line_top = row_y - 3.0 * s
+                line_h = rh + 6.0 * s
+                lw = max(1, int(round(s * 0.75)))
+                marks = [c for c in range(first_col, last_col) if c % bar_cols == 0]
+                if last_col not in marks:
+                    marks.append(last_col)
+                for cidx in marks:
+                    lx = base_x + (cidx - first_col) * col_step - m["col_gap"] / 2.0
+                    if cidx > first_col:
+                        lx -= s * 0.5
+                    d.rectangle([lx, line_top, lx + lw, line_top + line_h],
+                                fill=colors["line"])
 
-            row_y += rh + m["row_gap"]
+                row_y += rh + m["row_gap"]
 
-        # ---------- 页脚
-        if pages > 1:
-            _draw_text(d, (width / 2.0, height - margin - 5.0 * s),
-                       "%d / %d" % (page + 1, pages),
-                       _font(int(m["fs_small"])), colors["dim"], anchor="mb")
+            # ---------- 页脚
+            if last and pages > 1:
+                _draw_text(d, (width / 2.0, height - top - margin - 5.0 * s),
+                           "%d / %d" % (page + 1, pages),
+                           _font(int(m["fs_small"])), colors["dim"], anchor="mb")
 
-        yield img, pages
+            yield img, pages, height, last
+            top, first, row_top = bottom, r + 1, bottom_y
 
 
 def _draw_key_grid(draw, m: dict, colors: dict, x: float, y: float,
@@ -517,8 +546,6 @@ def _draw_numbers(draw, m: dict, colors: dict, x: float, y: float,
     lh = fs * _NUM_LINE_EM
     font = _font(int(fs))
     for i, k in enumerate(keys):
-        if i >= 8:
-            break
         deg = DEGREE_NAMES[k] if 0 <= k < len(DEGREE_NAMES) else "?"
         _draw_text(draw, (x + m["col_w"] / 2.0, y + i * lh + lh / 2.0), deg,
                    font, colors["fg"], anchor="mm")
@@ -540,6 +567,36 @@ def _draw_legend(draw, m: dict, colors: dict, x: float, y: float) -> None:
 
 # ============================================================ 保存
 
+def _chunk(f, kind: bytes, data: bytes):
+    f.write(struct.pack(">I", len(data)))
+    f.write(kind)
+    f.write(data)
+    f.write(struct.pack(">I", zlib.crc32(data, zlib.crc32(kind))))
+
+
+def _save_png(f, bands, img, height, last):
+    """把同一页的各带写进一条 PNG 压缩流，只保留一段位图。"""
+    f.write(b"\x89PNG\r\n\x1a\n")
+    _chunk(f, b"IHDR", struct.pack(">IIBBBBB", img.width, height, 8, 2, 0, 0, 0))
+    compressor = zlib.compressobj(6)
+    while True:
+        try:
+            pixels = memoryview(img.tobytes())
+            stride = img.width * 3
+            for start in range(0, len(pixels), stride):
+                block = compressor.compress(b"\0") + compressor.compress(pixels[start:start + stride])
+                if block:
+                    _chunk(f, b"IDAT", block)
+            del pixels
+        finally:
+            img.close()
+        if last:
+            break
+        img, _, _, last = next(bands)
+    _chunk(f, b"IDAT", compressor.flush())
+    _chunk(f, b"IEND", b"")
+
+
 def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
                out: str = "sheet.png") -> List[str]:
     """渲染并写文件，返回实际写出的路径列表。"""
@@ -551,12 +608,17 @@ def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
     ext = ext or ".png"
     written: List[str] = []
     for song in songs:
-        for img, pages in _iter_pages(song, opts):
+        bands = _iter_strips(song, opts, 1024)
+        for img, pages, height, last in bands:
             path = out
             if len(songs) > 1 or pages > 1:
                 path = "%s-%d%s" % (base, len(written) + 1, ext)
             try:
-                img.save(path, format="PNG", compress_level=6)
+                if last:
+                    img.save(path, format="PNG", compress_level=6)
+                else:
+                    with open(path, "wb") as f:
+                        _save_png(f, bands, img, height, last)
             finally:
                 img.close()
             written.append(path)
@@ -578,7 +640,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--scale", type=float, default=2.0, help="缩放倍数，默认 2")
     ap.add_argument("--light", action="store_true", help="白底黑字（适合打印）")
     ap.add_argument("--cols-per-row", type=int, default=0,
-                    help="每行多少列，0=按模式取默认（键位谱 16，数字谱 32）")
+                    help="每行多少列，0=使用默认的 8 格")
     ap.add_argument("--beats-per-row", type=int, default=0,
                     help="每行多少拍（优先于 --cols-per-row），0=不指定")
     ap.add_argument("--beats-per-bar", type=int, default=4, help="每小节多少拍，默认 4")

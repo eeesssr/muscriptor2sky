@@ -33,16 +33,16 @@ node web/tests/e2e-check.js
 预期输出：
 
 ```
-loaded: {"core":"object","render":"object","coreVer":"1.7.0_web","renderVer":"1.7.0_web"}
+loaded: {"core":"object","render":"object","coreVer":"1.7.1_web","renderVer":"1.7.1_web"}
 converted: {"notes":2242,"name":"test.txt"}
-render keys: {"pages":14,"sizes":["2012x916","2012x916","2012x916"]}
-render numbers: {"pages":7,"first":"2436x1057"}
+render keys: {"pages":1,"sizes":["1068x18352"]}
+render numbers: {"pages":1,"first":"708x21343"}
 toBlob: {"size":...,"type":"image/png"}
 ```
 
 PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。
 
-尺寸要和 `sky2png --scale 2 --max-rows 8` 的输出对得上，否则说明
+尺寸要和 `sky2png --scale 2` 的输出对得上，否则说明
 JS 移植和 Python 版跑偏了。
 
 ## 已知坑

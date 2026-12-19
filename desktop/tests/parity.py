@@ -1,0 +1,70 @@
+"""Run with Python 3, passing the path to the built GUI/CLI executable."""
+from pathlib import Path
+import base64,hashlib,json,re,subprocess,sys,tempfile
+EXE=Path(sys.argv[1]).resolve()
+root=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root))
+from muscriptor2sky import core
+from types import SimpleNamespace
+
+def run(*cmd,fail=False):
+    p=subprocess.run([EXE,*cmd],capture_output=True,timeout=30)
+    assert (p.returncode!=0)==fail,(cmd,p.stderr.decode('utf8','replace'))
+    return p.stdout.decode('utf8','replace')
+
+def check(d):
+    count=0
+    for f in sorted((root/'web/tests/fixtures').glob('*.json')):
+        doc=json.loads(f.read_text('utf8'))
+        src=d/(doc['slug']+'.mid')
+        src.write_bytes(base64.b64decode(doc['midiB64']))
+        for case in doc['cases']:
+            args=[]
+            for key,v in case['opts'].items():
+                if key=='fileName': continue
+                args.append('--'+re.sub('([A-Z])',r'-\1',key).lower())
+                if v is not True: args.append(str(v))
+            out=d/f'{count}.txt'
+            run(src,'-o',out,'--verify',*args,fail='error' in case)
+            if 'error' in case:
+                assert not out.exists()
+            else:
+                assert hashlib.sha256(out.read_bytes()).hexdigest()==case['sha256'],(doc['slug'],case['name'])
+            count+=1
+    print(f'{count} fixture cases passed')
+    src=root/'examples/flower-dance/input.mid'
+    out=d/'中文 路径.txt'
+    log=run(src,'-o',out,'-n','DJ OKAWARI - Flower Dance','--verify')
+    assert out.read_bytes()==src.with_name('output.txt').read_bytes()
+    assert '1314/1314' in log,log
+    print(log)
+    for r,ppq,dur in [(60,480,.25),(58,960,.5),(0,96,1.25)]:
+        dest=d/'反向.mid'
+        run(out,'-o',dest,'--root',str(r),'--ppq',str(ppq),'--note-len',str(dur))
+        core.sky_to_midi(out,d/'ref.mid',SimpleNamespace(root=r,ppq=ppq,note_len=dur))
+        assert dest.read_bytes()==(d/'ref.mid').read_bytes()
+    print('Reverse MIDI byte parity passed')
+    for opt,val in [('--grid','-0.1'),('--root','104'),('--bpm','0'),('--pitch-level','12')]:
+        run(src,opt,val,'-o',d/'bad.txt',fail=True)
+    bad=d/'bad.mid'
+    for blob in [b'',b'bad data',src.read_bytes()[:128]]:
+        bad.write_bytes(blob)
+        run(bad,fail=True)
+    assert not (d/'bad.txt').exists()
+    print('Invalid options and malformed files rejected')
+    run(src,'-o',d/'paired.txt','--png')
+    assert list(d.glob('paired*.png'))==[d/'paired.png']
+    for style in ['numbers','keys']:
+        png=d/(style+'.png')
+        run('sky2png',out,'--mode',style,'-o',png)
+        assert list(d.glob(style+'*.png'))==[png]
+        header=png.read_bytes()[:24]
+        assert (int.from_bytes(header[16:20],'big'),int.from_bytes(header[20:24],'big'))==(
+            (1068,18352) if style=='keys' else (708,21343))
+        run('sky2png',out,'--mode',style,'--light','--max-rows','8','-o',png)
+        pages=list(d.glob(style+'-*.png'))
+        assert len(pages)>1 and all(p.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n' for p in pages)
+        print(style,len(pages),'pages')
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as folder:
+        check(Path(folder))

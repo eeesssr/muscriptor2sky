@@ -70,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--png", action="store_true",
-        help="顺便导出一张键位谱图片（需要 Pillow，见 sky2png --help）",
+        help="同时导出键位谱长图，每行 8 格（需要 Pillow，见 sky2png --help）",
     )
     return ap
 
@@ -164,7 +164,7 @@ def _convert(args) -> int:
         png_out = os.path.splitext(out)[0] + ".png"
         try:
             from .render import RenderOptions, read_sky, save_sheet
-            written = save_sheet(read_sky(out), RenderOptions(max_rows=8), png_out)
+            written = save_sheet(read_sky(out), RenderOptions(), png_out)
         except RuntimeError as e:      # Pillow 没装
             print("[图片] 跳过: %s" % e)
         except Exception as e:

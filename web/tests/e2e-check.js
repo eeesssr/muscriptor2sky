@@ -14,7 +14,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 (async function () {
   const userDir = path.join(os.tmpdir(), 'sky-e2e-' + Date.now());
   const proc = spawn(CHROME, [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
+    '--headless=new', '--disable-gpu',
     '--remote-debugging-port=9335',
     '--user-data-dir=' + userDir,
     '--allow-file-access-from-files',
@@ -58,7 +58,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await send('Runtime.enable');
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
 
-  const url = 'file:///' + path.join(WEB_DIR, 'index.html').replace(/\\/g, '/');
+  const url = 'file:///' + (process.env.M2SKY_TEST_HTML || path.join(WEB_DIR, 'index.html')).replace(/\\/g, '/');
   await send('Page.navigate', { url: url });
   await sleep(2200);
 
@@ -124,7 +124,16 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   console.log('downloaded png count =', files.length);
   const R = require('../sky-render.js');
   const song = require('../sky-core.js').readSky(reference)[0];
-  const pages = R.plan(song, { maxRows: 8, scale: 2 }).pageCount;
+  const plan = R.plan(song, { scale: 2 });
+  const pages = 1;
+  if (files.length === 1) {
+    const png = fs.readFileSync(path.join(DL, files[0]));
+    if (files[0] !== 'flower-dance.png' || png.readUInt32BE(16) !== 1068 ||
+        png.readUInt32BE(20) !== plan.height || plan.colsPerRow !== 8 || plan.pageCount !== 1) {
+      console.error('FAIL: 输出文件名或长图尺寸错误');
+      process.exitCode = 1;
+    }
+  }
   if (files.length !== pages) {
     console.error('FAIL: expected ' + pages + ' png files');
     process.exitCode = 1;
@@ -136,6 +145,32 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     // 存一张出来看看
     fs.copyFileSync(path.join(DL, files[0]), path.join(__dirname, 'out-e2e-first.png'));
     console.log('copied first png');
+  }
+
+  // Headless Chrome may replace an existing download of the same name.
+  const numberDir = path.join(DL, 'numbers');
+  fs.mkdirSync(numberDir);
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: numberDir });
+
+  await ev('document.querySelector("input[value=numbers]").click();document.getElementById("img-btn").click()');
+  for (let i = 0; i < 140; i++) {
+    await sleep(150);
+    if (await ev('!document.getElementById("img-btn").disabled')) break;
+  }
+  await sleep(500);
+  const more = fs.readdirSync(numberDir).filter(f => f.endsWith('.png'));
+  if (more.length !== 1) {
+    console.error('FAIL: expected one additional numbers PNG', more);
+    process.exitCode = 1;
+  } else {
+    const num = fs.readFileSync(path.join(numberDir, more[0]));
+    const nplan = R.plan(song, {mode: 'numbers', scale: 2});
+    if (num.readUInt32BE(16) !== 708 || num.readUInt32BE(20) !== nplan.height) {
+      console.error('FAIL: 数字谱长图尺寸不符');
+      process.exitCode = 1;
+    }
+    fs.copyFileSync(path.join(numberDir, more[0]), path.join(__dirname, 'out-e2e-numbers.png'));
+    console.log('numbers PNG', num.readUInt32BE(16), num.readUInt32BE(20));
   }
 
   console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');

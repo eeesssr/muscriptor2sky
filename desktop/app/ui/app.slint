@@ -1,0 +1,366 @@
+import { ComboBox, CheckBox, LineEdit, TextEdit, ScrollView, Palette, AboutSlint } from "std-widgets.slint";
+global C {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> canvas: dark ? #202124 : #f4f6fa;
+    out property <color> card: dark ? #2d2f33 : #ffffff;
+    out property <color> ink: dark ? #f5f6f9 : #182332;
+    out property <color> muted: dark ? #b4bdca : #586577;
+    out property <color> line: dark ? #414448 : #dee3eb;
+    out property <color> over: dark ? #393d43 : #f5f8fc;
+    out property <color> blue: dark ? #72c2ff : #0067c0;
+    out property <color> on-blue: dark ? #122336 : #ffffff;
+}
+component Label inherits Text {
+    vertical-alignment: center;
+    font-size: 14px;
+    color: C.ink;
+    overflow: elide;
+}
+component Action inherits Rectangle {
+    in property <string> text;
+    in property <image> glyph;
+    in property <bool> main: false;
+    in property <bool> framed: false;
+    in property <bool> enabled: true;
+    in property <string> hint;
+    callback clicked;
+    min-height: 30px;
+    preferred-width: 36px;
+    border-radius: main ? 7px : 5px;
+    background: main ? (t.pressed ? C.blue.darker(15%) : t.has-hover ? C.blue.brighter(8%) : C.blue) :
+                (t.pressed ? C.line : t.has-hover ? C.over : framed ? C.card : transparent);
+    border-width: framed ? 1px : 0;
+    border-color: C.line;
+    opacity: enabled ? 1 : 0.55;
+    animate background {duration: 110ms;}
+    accessible-role: button;
+    accessible-label: hint != "" ? hint : text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled {root.clicked();} }
+    horizontal-stretch: 0;
+    inner := HorizontalLayout {
+        alignment: center; spacing: 7px;
+        if root.glyph.width > 0: Image {
+            source: root.glyph; width: root.main ? 19px : 17px; colorize: root.main ? C.on-blue : C.ink;
+            image-fit: contain;
+        }
+        if root.text != "": Label {
+            text: root.text; font-size: root.main ? 15px : 13px;
+            font-weight: root.main ? 600 : 400;
+            color: root.main ? C.on-blue : C.ink;
+        }
+    }
+    t := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {root.clicked();}
+    }
+}
+component Section inherits Label {
+    font-weight: 600; font-size: 15px; height: 28px;
+}
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 5px;
+    Label { text: root.label; font-size: 13px; color: C.muted; height: 20px; }
+    @children
+}
+component Card inherits Rectangle {
+    background: C.card; border-color: C.line; border-width: 1px; border-radius: 10px;
+}
+component Row inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    height: 60px;
+    Image {source: root.icon; x: 18px; width: 19px; height: 100%; image-fit: contain; colorize: C.ink;}
+    Label {x: 50px; text: root.title; width: 90px; height: 100%;}
+    @children
+}
+component Rule inherits Rectangle {
+    height: 1px; background: C.line;
+}
+export component MainWindow inherits Window {
+    title: "m2sky   ·   光遇 15 键";
+    icon: @image-url("logo.svg");
+    default-font-family: "Microsoft YaHei UI";
+    default-font-size: 14px;
+    background: C.canvas;
+    min-width: 500px; preferred-width: 578px; max-width: 920px;
+    min-height: 476px; preferred-height: 578px; max-height: 920px;
+    in-out property <int> page: 0;
+    in-out property <bool> busy;
+    in-out property <bool> hovering;
+    in-out property <bool> reverse;
+    in-out property <string> file;
+    in-out property <string> size-info;
+    in-out property <string> folder;
+    in-out property <string> message;
+    in-out property <string> details;
+    in-out property <int> status;
+    in-out property <string> song-name;
+    in-out property <string> author;
+    in-out property <string> arranged;
+    in-out property <string> transcribed;
+    in-out property <int> opt-format: 0;
+    in-out property <int> opt-theme: 0;
+    in-out property <int> opt-trans: 0;
+    in-out property <int> opt-pitch: 0;
+    in-out property <int> opt-encoding: 0;
+    in-out property <string> opt-base: "60";
+    in-out property <string> opt-tempo: "";
+    in-out property <string> opt-grid: "0.25";
+    in-out property <string> opt-poly: "0";
+    in-out property <string> opt-bits: "16";
+    in-out property <string> opt-ppq: "480";
+    in-out property <string> opt-length: "0.25";
+    in-out property <bool> opt-verify: true;
+    in-out property <bool> opt-preview: false;
+    in-out property <bool> opt-virtual: false;
+    in-out property <string> opt-scale: "2";
+    in-out property <string> opt-rows: "0";
+    in-out property <string> opt-cols: "8";
+    in-out property <string> opt-beats: "0";
+    in-out property <string> opt-bar: "4";
+    in-out property <bool> opt-light: false;
+    in-out property <bool> opt-legend: true;
+    in-out property <bool> opt-bar-nums: true;
+    in-out property <bool> opt-meta: true;
+    property <bool> image-mode: root.opt-format > 0;
+
+    property <bool> loaded: root.file != "";
+    property <bool> compact: root.height < 534px;
+    property <length> pad: root.width < 540px ? 20px : 28px;
+    pure callback short-folder(string) -> string;
+    callback pick();
+    callback clear-selection();
+    callback choose-folder();
+    callback open-folder();
+    callback convert-now();
+    callback reset();
+    callback apply();
+    callback set-theme(int);
+    public function theme-update(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    public function clear-meta(){
+        root.song-name = ""; root.author = ""; root.arranged = ""; root.transcribed = "";
+    }
+    VerticalLayout { x: 0px; y: 0px; width: 100%; height: 100%;
+        padding-left: root.pad; padding-right: root.pad;
+        padding-top: root.compact ? 8px : 15px;
+        padding-bottom: root.compact ? 10px : 20px;
+        spacing: root.compact ? 10px : 16px;
+        HorizontalLayout {
+            height: 40px; spacing: 6px;
+            if root.page != 0: Action {
+                glyph: @image-url("back.svg"); hint: "返回";
+                width: 32px;
+                clicked => { if root.page == 1 {root.apply();} else {root.page = 0;} }
+            }
+            Label {
+                text: root.page == 1 ? "高级选项" : root.page == 2 ? "转换详情" : root.page == 3 ? "关于 m2sky" : "乐谱转换";
+                font-size: 23px; font-weight: 700; horizontal-stretch: 1;
+            }
+            if root.page == 0: Action {
+                glyph: C.dark ? @image-url("sun.svg") : @image-url("moon.svg"); width: 34px;
+                hint: "切换浅色或深色主题";
+                clicked => { root.set-theme(C.dark ? 1 : 2); }
+            }
+            if root.page == 0: Action {
+                glyph: @image-url("info.svg"); hint: "关于与使用说明"; width: 34px;
+                clicked => {root.page = 3;}
+            }
+            if root.page == 1: Action {
+                glyph: @image-url("reset.svg"); text: "恢复默认"; width: 100px;
+                clicked => {root.reset();}
+            }
+        }
+        if root.page == 0: VerticalLayout {
+            spacing: root.compact ? 10px : 16px;
+            zone := Rectangle {
+                min-height: 124px; vertical-stretch: 1;
+                clip: true; border-radius: 12px;
+                background: C.dark ? @linear-gradient(170deg,#213652,#1b3046) : @linear-gradient(170deg,#e7f3ff,#f5faff);
+                border-color: root.hovering || pick-area.has-hover ? C.blue : C.dark ? #3a5269 : #c5def5;
+                border-width: root.hovering ? 2px : 1px;
+                animate border-color {duration: 130ms;}
+                Image { source: @image-url("waves.svg"); x: 1px; width: parent.width - 2px; height: min(parent.height * 0.72, parent.width * 0.21);
+                    y: parent.height - self.height - 1px; image-fit: fill; opacity: C.dark ? 0.15 : 0.86; }
+                art := Image {
+                    source: @image-url("import.svg");
+                    width: min(220px, parent.height * 1.13); height: min(96px, parent.height * 0.49);
+                    x: (parent.width - self.width)/2;
+                    y: (parent.height - self.height - (root.compact ? 55px : 68px))/2;
+                    image-fit: contain;
+                }
+                Label {
+                    y: art.y + art.height + (root.compact ? 3px : 9px);
+                    x: 22px; width: parent.width - 44px; height: 27px;
+                    horizontal-alignment: center; font-weight: 600; font-size: 17px;
+                    text: root.hovering ? "松开鼠标导入文件" : root.loaded ? root.file : "将 MIDI 或琴谱拖到这里";
+                }
+                Label {
+                    y: art.y + art.height + (root.compact ? 31px : 40px);
+                    x: 18px; width: parent.width - 36px; height: 22px;
+                    font-size: 13px; color: C.muted; horizontal-alignment: center;
+                    text: root.loaded ? root.size-info + "    ·    点击重新选择" : "支持 .mid、.midi 和 SkyStudio .txt，可批量导入";
+                }
+                pick-area := TouchArea {
+                    enabled: !root.busy; mouse-cursor: pointer;
+                    clicked => {root.pick();}
+                }
+                if root.loaded && !root.busy: Action {
+                    x: parent.width - 44px; y: 10px; width: 32px; height: 32px; hint: "移除文件";
+                    glyph: @image-url("close.svg"); clicked => {root.clear-selection();}
+                }
+            }
+            Card {
+                height: 182px;
+                VerticalLayout {
+                    padding-left: 1px; padding-right: 1px;
+                    Row {
+                        title: "输出格式"; icon: @image-url("file.svg");
+                        ComboBox {
+                            enabled: !root.busy;
+                            width: min(296px, parent.width - 162px); height: 34px;
+                            x: parent.width - self.width - 16px; y: 13px;
+                            model: root.reverse ? ["MIDI 文件 (.mid)", "MIDI + 键位谱图片", "MIDI + 数字谱图片", "仅键位谱图片 (.png)", "仅数字谱图片 (.png)"] :
+                                ["SkyStudio 琴谱 (.txt)", "琴谱 + 键位谱图片", "琴谱 + 数字谱图片", "仅键位谱图片 (.png)", "仅数字谱图片 (.png)"];
+                            current-index <=> root.opt-format;
+                        }
+                    }
+                    Rule { }
+                    Row {
+                        title: "保存位置"; icon: @image-url("folder.svg");
+                        HorizontalLayout {
+                            padding-left: 147px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px; spacing: 8px;
+                            Label { min-width: 10px; text: root.folder == "" ? "与源文件相同" : root.short-folder(root.folder);
+                                color: C.muted; font-size: 13px; horizontal-alignment: right;
+                                horizontal-stretch: 1; }
+                            if root.folder != "": Action {
+                                glyph: @image-url("close.svg"); hint: "改为与源文件相同"; width: 26px; height: 32px;
+                                enabled: !root.busy; clicked => {root.folder = "";}
+                            }
+                            Action {
+                                text: "浏览…"; width: 72px; height: 32px; framed: true;
+                                enabled: !root.busy; clicked => {root.choose-folder();}
+                            }
+                        }
+                    }
+                    Rule { }
+                    Row {
+                        title: "高级选项"; icon: @image-url("tune.svg");
+                        background: adv.has-hover ? C.over : transparent; border-radius: 9px;
+                        Label { x: 153px; width: parent.width - 198px; height: 100%; horizontal-alignment: right;
+                            text: root.opt-format >= 3 ? "图片排版与缩放" : root.reverse ? "音长与 MIDI 分辨率" :
+                                (root.opt-trans == 0 ? "自动移调" : "保持原调") + "  ·  " + (root.opt-grid == "0" ? "原始时间" : root.opt-grid + " 拍");
+                            color: C.muted; font-size: 13px;
+                        }
+                        Image { x: parent.width - 32px; width: 15px; height: 100%; source: @image-url("more.svg"); colorize: C.muted; image-fit: contain; }
+                        adv := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => {root.page = 1;} }
+                    }
+                }
+            }
+            Action {
+                width: 100%; height: root.compact ? 40px : 44px; main: true; enabled: !root.busy;
+                glyph: root.loaded ? @image-url("convert.svg") : @image-url("folder.svg");
+                text: root.busy ? "正在转换…" : !root.loaded ? "选择文件" : root.opt-format >= 3 ? "导出图片" : "开始转换";
+                clicked => { if root.loaded { root.convert-now(); } else { root.pick(); } }
+            }
+            HorizontalLayout {
+                height: 30px; spacing: 7px;
+                Rectangle {
+                    width: 7px; height: 7px; border-radius: 4px; cross-axis-self-alignment: center;
+                    background: root.status == 1 ? #19a367 : root.status == 2 ? #e15948 : root.status == 3 ? #ea971e : root.loaded ? C.blue : #95a3b5;
+                }
+                Label { text: root.message != "" ? root.message : root.loaded ? "准备就绪" : "等待导入";
+                    color: root.status == 2 ? (C.dark ? #ff9999 : #b32424) : C.muted; font-size: 12px; horizontal-stretch: 1; }
+                if root.details != "": Action { text: "详情"; width: 42px; clicked => {root.page = 2;} }
+                if root.status == 1 || root.status == 3: Action { text: "打开目录"; width: 78px; framed: true; clicked => {root.open-folder();} }
+                if root.status == 0 && !root.busy: Label { text: "v2.0.1"; color: C.muted; font-size: 12px; horizontal-stretch: 0; }
+            }
+        }
+
+        if root.page == 1: VerticalLayout {
+            spacing: 12px;
+            Card {
+                VerticalLayout {
+                    padding: 10px;
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 9px; padding-right: 16px; spacing: 13px; alignment: start;
+                            if !root.reverse || root.image-mode: VerticalLayout {
+                                spacing: 11px;
+                                Section {text: "曲目信息";}
+                                HorizontalLayout { spacing: 16px; Field { label: "曲名"; LineEdit { text <=> root.song-name; placeholder-text: "默认使用文件名"; } }
+Field { label: "作者"; LineEdit { text <=> root.author; placeholder-text: "选填"; } } }
+                                if !root.reverse: HorizontalLayout { spacing: 16px; Field { label: "编曲"; LineEdit { text <=> root.arranged; placeholder-text: "选填"; } }
+Field { label: "扒谱"; LineEdit { text <=> root.transcribed; placeholder-text: "选填"; } } }
+                            }
+                            if !root.reverse: VerticalLayout {
+                                spacing: 11px;
+                                Section {text: "音高与节奏";}
+                                HorizontalLayout { spacing: 16px; Field { label: "移调"; ComboBox {model: ["自动移调","保持原调"]; current-index <=> root.opt-trans;} }
+Field { label: "游戏内定调"; ComboBox {model: ["C  ·  默认","D♭  +1","D  +2","E♭  +3","E  +4","F  +5","F♯  +6","G  +7","A♭  +8","A  +9","B♭  +10","B  +11"]; current-index <=> root.opt-pitch;} } }
+                                HorizontalLayout { spacing: 16px; Field { label: "最低键  (0–103)"; LineEdit { text <=> root.opt-base; placeholder-text: ""; } }
+Field { label: "强制恒速  (BPM)"; LineEdit { text <=> root.opt-tempo; placeholder-text: "保留 MIDI 变速"; } } }
+                                HorizontalLayout { spacing: 16px; Field { label: "网格  (拍，0 保留原时间)"; LineEdit { text <=> root.opt-grid; placeholder-text: ""; } }
+Field { label: "复音上限  (0 不限)"; LineEdit { text <=> root.opt-poly; placeholder-text: ""; } } }
+                                if root.opt-format < 3: HorizontalLayout { spacing: 16px; Field { label: "每页拍数"; LineEdit { text <=> root.opt-bits; placeholder-text: ""; } }
+Field { label: "琴谱编码"; ComboBox {model: ["UTF-16 LE  ·  推荐","UTF-8","UTF-8 BOM"]; current-index <=> root.opt-encoding;} } }
+                                CheckBox {text: "使用虚音组合（实验性，可能产生不协和音）"; checked <=> root.opt-virtual;}
+                                if root.opt-format < 3: CheckBox {text: "写入后回读自检"; checked <=> root.opt-verify;}
+                            }
+                            if root.reverse && root.opt-format < 3: VerticalLayout {
+                                spacing: 11px;
+                                Section {text: "还原 MIDI";}
+                                HorizontalLayout { spacing: 16px; Field { label: "分辨率  (PPQ)"; LineEdit { text <=> root.opt-ppq; placeholder-text: ""; } }
+Field { label: "音符长度  (拍)"; LineEdit { text <=> root.opt-length; placeholder-text: ""; } } }
+                                Field { label: "最低键 MIDI 音高  (0–103)"; LineEdit { text <=> root.opt-base; placeholder-text: ""; } }
+                                Label {text: "多曲目琴谱只还原第一首，图片可导出全部曲目。"; font-size: 12px; color: C.muted; height: 22px;}
+                            }
+                            CheckBox {text: "在详情里显示简谱预览（前 128 组）"; checked <=> root.opt-preview;}
+                            if root.image-mode: VerticalLayout {
+                                spacing: 11px;
+                                Section {text: "图片排版";}
+                                HorizontalLayout { spacing: 16px; Field { label: "缩放倍数"; LineEdit { text <=> root.opt-scale; placeholder-text: ""; } }
+Field { label: "每张行数  (0 为整首长图)"; LineEdit { text <=> root.opt-rows; placeholder-text: ""; } } }
+                                HorizontalLayout { spacing: 16px; Field { label: "每行格数  (默认 8)"; LineEdit { text <=> root.opt-cols; placeholder-text: ""; } }
+Field { label: "每行拍数  (优先于列数)"; LineEdit { text <=> root.opt-beats; placeholder-text: ""; } } }
+                                Field { label: "每小节拍数"; LineEdit { text <=> root.opt-bar; placeholder-text: ""; } }
+                                HorizontalLayout { spacing: 16px; CheckBox {text: "白底黑字"; checked <=> root.opt-light;}
+CheckBox {text: "标注小节号"; checked <=> root.opt-bar-nums;} }
+                                CheckBox {text: "显示标题和谱面参数"; checked <=> root.opt-meta;}
+                                if root.opt-format == 1 || root.opt-format == 3: CheckBox {text: "显示键位图例"; checked <=> root.opt-legend;}
+                            }
+                        }
+                    }
+                }
+            }
+            if root.status == 2: Label { text: root.message; color: C.dark ? #ff918b : #b42318; height: 22px; font-size: 13px; }
+            Action { text: "完成"; main: true; width: 100%; height: 42px; clicked => {root.apply();} }
+        }
+        if root.page == 2: VerticalLayout {
+            spacing: 12px;
+            TextEdit { text: root.details; read-only: true; wrap: word-wrap; font-size: 13px; }
+            Action { text: "返回"; main: true; width: 100%; height: 42px; clicked => {root.page = 0;} }
+        }
+        if root.page == 3: Card {
+            VerticalLayout {
+                alignment: start; padding: 22px; spacing: 12px;
+                HorizontalLayout {
+                    height: 48px; spacing: 12px;
+                    Image {source: @image-url("logo.svg"); width: 48px; image-fit: contain;}
+                    Label {text: "m2sky  2.0.1"; font-size: 20px; font-weight: 600;}
+                }
+                Label {text: "拖入 MIDI 生成光遇 15 键琴谱，拖入 SkyStudio TXT 还原 MIDI。支持同时选择多个文件，也可导出键位谱和数字谱。"; wrap: word-wrap; height: 66px;}
+                Label {text: "文件在本机处理。遇到同名文件，窗口会自动添加序号。用 m2sky.exe --help 查看命令，--licenses 查看开源许可。"; wrap: word-wrap; height: 62px; color: C.muted; font-size: 13px;}
+                HorizontalLayout {
+                    height: 36px; spacing: 22px; Label {text: "外观"; width: 70px;}
+                    ComboBox { model: ["跟随系统","浅色","深色"]; current-index <=> root.opt-theme; selected(v) => { root.set-theme(self.current-index); } }
+                }
+                AboutSlint { height: 92px; }
+            }
+        }
+    }
+}

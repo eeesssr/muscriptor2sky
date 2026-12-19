@@ -190,6 +190,8 @@ Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定�
 | `drawPage` | `(canvas, song, plan, pageIndex) -> void` | 复用画布绘制一页，编号从 0 开始 |
 | `renderSong` | `(song, opts) -> HTMLCanvasElement[]` | 需要浏览器环境 |
 | `renderSongs` | `(songs, opts) -> HTMLCanvasElement[]` | 多首曲子 |
+| `pagePng` | `(canvas, song, plan, pageIndex, cancelled?) -> Promise<Blob>` | 导出单张 PNG，支持 CompressionStream 时分段绘制长图 |
+| `pageStrips` | `(plan, pageIndex) -> Iterator` | 逐段返回完整的行范围和像素高度 |
 | `toBlob` | `(canvas) -> Promise<Blob>` | 转 PNG |
 
 `plan()` 与 `buildGrid()` 是纯函数，能在 Node 里直接单测 ——
@@ -199,6 +201,8 @@ Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定�
 
 `drawPage` 需要真实 canvas，只能用浏览器验证。本仓库的做法是启动
 Chrome 的 DevTools 协议跑一遍（见 `web/tests/browser.md`）。
+
+键位谱和数字谱默认每行 8 格，`maxRows: 0` 表示整首一张。指定正数可分页。
 
 图片先用整数时间差计算网格。时间单位小于 50 ms 且典型间隔至少为格长的四倍时会压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
 

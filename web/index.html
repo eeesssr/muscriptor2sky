@@ -400,7 +400,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     <div class="img-export">
       <div class="img-export-head">
         <strong>导出图片</strong>
-        <span class="tiny">不用装 SkyStudio，手机相册直接看</span>
+        <span class="tiny">每行最多 8 格，默认整首一张竖向长图</span>
       </div>
       <div class="img-export-opts">
         <label class="seg">
@@ -414,6 +414,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
         <label class="seg">
           <input type="checkbox" id="img-light">
           <span>白底</span>
+        </label>
+        <label class="seg">
+          <input type="checkbox" id="img-split">
+          <span>每 8 行分页</span>
         </label>
       </div>
       <div class="result-actions">
@@ -484,7 +488,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v1.7.0_web</span> · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v1.7.1_web</span> · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
@@ -531,6 +535,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     imgBtn: byId('img-btn'),
     imgNote: byId('img-note'),
     imgLight: byId('img-light'),
+    imgSplit: byId('img-split'),
     coreWarn: byId('core-warn'),
     coreWarnDetail: byId('core-warn-detail'),
     version: byId('foot-version'),
@@ -1046,9 +1051,6 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 
   /* ---------- 图片导出 ---------- */
 
-  // 每张图最多多少行。手机上超过这个高度相册会压缩，所以拆开。
-  var IMG_MAX_ROWS = 8;
-
   function imgMode() {
     var picked = document.querySelector('input[name="img-mode"]:checked');
     return picked ? picked.value : 'keys';
@@ -1088,7 +1090,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     var opts = {
       mode: imgMode(),
       light: !!(els.imgLight && els.imgLight.checked),
-      maxRows: IMG_MAX_ROWS,
+      maxRows: els.imgSplit.checked ? 8 : 0,
       scale: 2
     };
     // 复用一个画布，避免长曲在手机上同时持有几十张高清图片。
@@ -1100,14 +1102,15 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
         for (var i = 0; i < plan.pageCount; i++) {
           if (state.renderSong !== song) return;
           if (note) note.textContent = '正在生成第 ' + (i + 1) + ' / ' + plan.pageCount + ' 张';
-          R.drawPage(canvas, song, plan, i);
-          var blob = await R.toBlob(canvas);
+          var blob = await R.pagePng(canvas, song, plan, i, function () {
+            return state.renderSong !== song;
+          });
           if (state.renderSong !== song) return;
           var name = base + (plan.pageCount === 1 ? '' : '-' + (i + 1)) + '.png';
           if (!downloadBlob(blob, name)) throw new Error('浏览器无法下载图片');
           if (i + 1 < plan.pageCount) await new Promise(function (resolve) { setTimeout(resolve, 220); });
         }
-        if (note) note.textContent = '已请求下载 ' + plan.pageCount + ' 张图片';
+        if (note) note.textContent = plan.pageCount === 1 ? '已生成整首长图，正在下载' : '已请求下载 ' + plan.pageCount + ' 张图片';
       } catch (e) {
         if (state.renderSong !== song) return;
         if (note) note.textContent = '';

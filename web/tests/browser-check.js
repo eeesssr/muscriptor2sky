@@ -12,7 +12,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 (async function () {
   const userDir = path.join(os.tmpdir(), 'sky-profile-' + Date.now());
   const proc = spawn(CHROME, [
-    '--headless=new', '--no-sandbox', '--disable-gpu',
+    '--headless=new', '--disable-gpu',
     '--remote-debugging-port=9333',
     '--user-data-dir=' + userDir,
     '--allow-file-access-from-files',
@@ -86,7 +86,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     '(function(){ try {',
     'var core = window.SkyCore, R = window.SkyRender;',
     'var songs = core.readSky(window.__conv.bytes);',
-    'var canvases = R.renderSong(songs[0], { mode:"keys", scale:2, maxRows:8 });',
+    'var canvases = R.renderSong(songs[0], { mode:"keys", scale:2 });',
     'window.__cv = canvases;',
     'var out = []; for (var i=0;i<canvases.length;i++) out.push(canvases[i].width + "x" + canvases[i].height);',
     'return JSON.stringify({ pages: canvases.length, sizes: out.slice(0,3) });',
@@ -99,7 +99,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     '(function(){ try {',
     'var core = window.SkyCore, R = window.SkyRender;',
     'var songs = core.readSky(window.__conv.bytes);',
-    'var canvases = R.renderSong(songs[0], { mode:"numbers", scale:2, maxRows:8 });',
+    'var canvases = R.renderSong(songs[0], { mode:"numbers", scale:2 });',
     'return JSON.stringify({ pages: canvases.length, first: canvases[0].width + "x" + canvases[0].height });',
     '} catch(e) { return "ERR: " + e.message; } })()'
   ].join(' ');
@@ -124,7 +124,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   const d2 = await evaluate([
     '(function(){ var core = window.SkyCore, R = window.SkyRender;',
     'var songs = core.readSky(window.__conv.bytes);',
-    'var cv = R.renderSong(songs[0], { mode:"numbers", scale:2, maxRows:8 });',
+    'var cv = R.renderSong(songs[0], { mode:"numbers", scale:2 });',
     'return cv[0].toDataURL("image/png"); })()'
   ].join(' '));
   if (typeof d2 === 'string' && d2.indexOf('data:image/png') === 0) {

@@ -1,0 +1,11 @@
+[package]
+name = "m2sky-core"
+version = "2.0.1"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+serde = {version = "1", features = ["derive"]}
+serde_json = {version = "1",features=["float_roundtrip"]}
+encoding_rs = "0.8"

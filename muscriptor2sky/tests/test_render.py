@@ -136,8 +136,9 @@ def test_grid_clamps_pathological_subdivision():
 # ============================================================ 选项
 
 def test_default_cols_per_row():
-    """键位谱每列宽，每行放得少；数字谱每列窄，放得多。"""
-    assert default_cols_per_row("keys") < default_cols_per_row("numbers")
+    """默认两种谱每行都排 8 格。"""
+    assert default_cols_per_row("keys") == default_cols_per_row("numbers") == 8
+    assert RenderOptions().max_rows == 0
 
 
 def test_render_options_defaults():
@@ -347,3 +348,29 @@ def test_save_sheet_empty_raises(tmp_path):
         pass
     else:
         raise AssertionError("空输入应当抛 ValueError")
+
+def test_mobile_png_keeps_every_row(tmp_path):
+    """Single-file streaming must produce the same rows as in-memory rendering."""
+    if not _has_pil():
+        return
+    from PIL import Image
+    notes = [_n(i * 400, i % KEY_COUNT) for i in range(337)]
+    notes += [_n(400 * 112, j) for j in range(KEY_COUNT)]
+    song = _song(notes)
+    for mode, width in (("keys", 1068), ("numbers", 708)):
+        out = str(tmp_path / (mode + ".png"))
+        opts = RenderOptions(mode=mode)
+        assert save_sheet([song], opts, out) == [out]
+        with Image.open(out) as got, render_song(song, opts)[0] as want:
+            assert got.width == width
+            assert got.height > 3000
+            assert got.size == want.size
+            assert got.tobytes() == want.tobytes()
+
+
+def test_mobile_png_one_file_per_song(tmp_path):
+    if not _has_pil():
+        return
+    song = _song([_n(i * 400, 1) for i in range(321)])
+    written = save_sheet([song, song], out=str(tmp_path / "song.png"))
+    assert [os.path.basename(f) for f in written] == ["song-1.png", "song-2.png"]
