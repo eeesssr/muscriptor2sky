@@ -1,8 +1,8 @@
 # muscriptor2sky
 
-**v1.7.0** · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**[v1.7.0](https://pypi.org/project/muscriptor2sky/1.7.0/)** · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
-[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
+[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -62,40 +62,34 @@
 
 ## 安装
 
-需要 Python 3.8+。核心转换**零第三方依赖**;图片导出额外需要 Pillow。
+需要 Python 3.8 或更高版本。MIDI 与琴谱互转只用 Python 标准库，图片导出需要 Pillow。
 
-**安装指定版本 1.7.0**
+**从 [PyPI](https://pypi.org/project/muscriptor2sky/) 安装或升级**
 
 ```bash
-python -m pip install "https://github.com/eeesssr/muscriptor2sky/archive/refs/tags/v1.7.0.zip"
+python -m pip install -U muscriptor2sky
 python -m muscriptor2sky --version
-# 如需图片导出
-python -m pip install "Pillow>=9.0"
-```
-
-**从 PyPI 安装**（版本以包索引为准）
-
-```bash
-pip install muscriptor2sky                 # 只要 MIDI -> 琴谱
-pip install "muscriptor2sky[image]"        # 还要导出图片
-```
-
-装完直接用:
-
-```bash
 muscriptor2sky song.mid
+```
+
+**需要导出图片时**，用 `[image]` 一并安装 Pillow。
+
+```bash
+python -m pip install -U "muscriptor2sky[image]"
 sky2png song.txt
 ```
 
-**从源码安装（开发用）**:
+要复现 [1.7.0 的示例](examples/flower-dance/)，可以指定版本 `python -m pip install "muscriptor2sky==1.7.0"`。也可以下载 [GitHub 源码包](https://github.com/eeesssr/muscriptor2sky/archive/refs/tags/v1.7.0.zip)。
+
+**从源码安装（开发用）**
 
 ```bash
 git clone https://github.com/eeesssr/muscriptor2sky.git
 cd muscriptor2sky
-pip install -e .
+python -m pip install -e .
 ```
 
-**不装也能跑**（克隆后直接调用）:
+**克隆后直接运行**
 
 ```bash
 git clone https://github.com/eeesssr/muscriptor2sky.git
