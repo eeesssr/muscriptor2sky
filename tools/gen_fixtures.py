@@ -245,7 +245,7 @@ def midi_no_tempo() -> bytes:
 
 
 def midi_tempo_changes() -> bytes:
-    """3 段 tempo 变化（120 / 150 / 100 bpm）。"""
+    """3 段 tempo 变化（150 / 120 / 100 bpm）。"""
     tempos = [(0, 400000), (1920, 500000), (3840, 600000)]
     seq = [60, 62, 64, 67, 69, 71, 72, 74, 76, 79, 81, 84]
     return _build_midi([{
@@ -317,6 +317,10 @@ CASES = [
         "source": "synthetic",
         "description": "大量黑键，触发 snapped 与 pick_snap_directions 的 32 种组合搜索",
         "midi": midi_black_keys_heavy,
+        "extraGroups": [
+            ("virtual-limit", {"transpose": "none", "virtualNotes": True, "maxPoly": 2}),
+            ("virtual-root-57", {"transpose": "none", "root": 57, "virtualNotes": True}),
+        ],
         "checks": {
             "default": [
                 {"kind": "transpose", "equals": -1},
@@ -426,7 +430,8 @@ CASES = [
         "midi": midi_tempo_changes,
         "checks": {
             "default": [
-                {"kind": "bpm", "equals": 150.0},
+                # 400、500、600 ms 三段的公共步长是 100 ms。
+                {"kind": "bpm", "equals": 600.0},
                 {"kind": "keys-in-range"},
             ],
             "bpm-200": [{"kind": "bpm", "equals": 200.0}, {"kind": "size-ne"}],
@@ -437,6 +442,7 @@ CASES = [
         "source": "synthetic",
         "description": "只有一个音符的边界用例",
         "midi": midi_single_note,
+        "extraGroups": [("root-57", {"root": 57})],
         "checks": {
             "default": [{"kind": "notes-at-least", "min": 1}, {"kind": "keys-in-range"}],
             "pitch-level-3": [
@@ -479,6 +485,11 @@ CASES = [
         "source": "examples/flower-dance/input.mid",
         "description": "仓库自带的真实 MIDI（Flower Dance），全量回归",
         "midi": midi_flower_dance,
+        "extraGroups": [
+            ("max-poly-3", {"maxPoly": 3}),
+            ("max-poly-4", {"maxPoly": 4}),
+            ("grid-triplet", {"grid": 1 / 3}),
+        ],
         "checks": {
             "default": [
                 {"kind": "keys-in-range"},

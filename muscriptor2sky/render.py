@@ -31,9 +31,8 @@ SkyStudio 的 .txt 只能在编辑器里打开，分享给别人不方便：截�
 
 时间网格
 --------
-SkyStudio 的铁律是 gcd(time 间隔) == 60000/bpm，也就是「一拍多少毫秒」
-由谱面自己的时间戳决定。这里直接对时间戳取 gcd 得到最小格，不经过浮点，
-否则 60000/319.1489... 会算成 188.0877 而不是 188，误差累积后网格会错位。
+使用整数起音间隔的最大公约数。变速谱时间单位很细时，只对图像压缩空列，
+保留每个独立起音，不会改写原始谱面。
 
 许可证：MIT
 """
@@ -45,7 +44,7 @@ import math
 import os
 import sys
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .core import DEGREE_NAMES, read_sky
 
@@ -213,8 +212,7 @@ class Grid:
 def build_grid(song: dict) -> Grid:
     """把 songNotes 摊到时间网格上。
 
-    最小格直接取所有时间戳间隔的 gcd（整数毫秒），不经过 60000/bpm 的浮点
-    换算 —— 后者对 319.1489... 这类 bpm 会引入累积误差，导致网格错位。
+    先取时间戳间隔的整数 gcd，分辨率远细于典型间隔时压缩空列。
     """
     notes = song.get("notes") or []
     if not notes:
@@ -234,16 +232,22 @@ def build_grid(song: dict) -> Grid:
     if cell_ms <= 0:
         cell_ms = beat_ms
 
-    # 防病态输入：格细到超过 1/16 拍就没有排版意义了
-    floor_ms = beat_ms / float(MAX_SUBDIVISION)
-    if cell_ms < floor_ms:
-        cell_ms = floor_ms
-
+    # 变速谱的时间单位可能远小于实际起音间隔。只在图片中压缩空格，
+    # 不能把相邻起音画成和弦。原始时间与谱面文件保持不变。
+    if diffs and cell_ms < 50:
+        typical = sorted(diffs)[(len(diffs) - 1) // 2]
+        if typical >= 4 * cell_ms:
+            cell_ms = float(min(typical, 250))
+    cell_ms = max(cell_ms, beat_ms / MAX_SUBDIVISION)
     cells_per_beat = max(1, int(round(beat_ms / cell_ms)))
-
+    positions = {}
+    col = -1
+    for t in uniq:
+        col = max(col + 1, round((t - t0) / cell_ms))
+        positions[t] = col
     columns: Dict[int, List[int]] = {}
     for t, _layer, idx in notes:
-        col = int(round((int(t) - t0) / cell_ms))
+        col = positions[int(t)]
         keys = columns.setdefault(col, [])
         if idx not in keys:
             keys.append(int(idx))
@@ -341,7 +345,11 @@ def _row_max_chord(grid: Grid, first_col: int, last_col: int) -> int:
 
 def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object]:
     """渲染一首曲子，返回 PIL.Image 列表（多页时有多张）。"""
-    opts = opts or RenderOptions()
+    return [img for img, _ in _iter_pages(song, opts or RenderOptions())]
+
+
+def _iter_pages(song: dict, opts: RenderOptions) -> Iterator[Tuple[object, int]]:
+    """依次产生图像和本曲页数，保存长曲时不需要常驻所有页面。"""
     Image, ImageDraw, _ = _require_pil()
     colors = LIGHT if opts.light else DARK
     s = float(opts.scale)
@@ -396,21 +404,13 @@ def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object
 
     row_heights = [row_height(r) for r in range(total_rows)]
 
-    # 每页的谱面高度可能不同（数字谱按行内实际复音算），取最高的一页当画布高度。
-    # 这里只统计「本页」的行，不能把全曲的行都加进去。
-    page_body_h = []
-    for pg in range(pages):
-        start = pg * rows_per_page
-        stop = min(start + rows_per_page, total_rows)
-        hs = row_heights[start:stop]
-        page_body_h.append(sum(hs) + len(hs) * m["row_gap"])
-    body_h = max(page_body_h) if page_body_h else 0.0
-
+    # 每页只为自己的行留空间。末页可能更短，数字谱各页的最大复音也会不同。
     foot_h = 18.0 * s if pages > 1 else 0.0
-    height = int(math.ceil(margin * 2 + head_h + body_h + foot_h))
-
-    images: List[object] = []
     for page in range(pages):
+        start = page * rows_per_page
+        hs = row_heights[start:start + rows_per_page]
+        body_h = sum(hs) + len(hs) * m["row_gap"]
+        height = math.ceil(margin * 2 + head_h + body_h + foot_h)
         img = Image.new("RGB", (width, max(1, height)), colors["bg"])
         d = ImageDraw.Draw(img)
         y = margin
@@ -426,11 +426,15 @@ def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object
             y += m["fs_title"] * 1.7
 
             bpm = float(song.get("bpm") or 300.0)
+            if bpm <= 0:
+                bpm = 300.0
             bits = [
-                "BPM " + _fmt_num(bpm),
+                "谱面 BPM " + _fmt_num(bpm),
                 "%d 音" % len(song.get("notes") or []),
                 _fmt_duration(grid.duration_ms),
             ]
+            if grid.cell_ms > 60000.0 / bpm + 1e-6:
+                bits.append("约 %s ms/格" % _fmt_num(grid.cell_ms))
             pl = int(song.get("pitchLevel") or 0)
             bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
             _draw_text(d, (margin + bar_num_w, y), " · ".join(bits),
@@ -485,8 +489,7 @@ def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object
                        "%d / %d" % (page + 1, pages),
                        _font(int(m["fs_small"])), colors["dim"], anchor="mb")
 
-        images.append(img)
-    return images
+        yield img, pages
 
 
 def _draw_key_grid(draw, m: dict, colors: dict, x: float, y: float,
@@ -541,23 +544,22 @@ def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
                out: str = "sheet.png") -> List[str]:
     """渲染并写文件，返回实际写出的路径列表。"""
     opts = opts or RenderOptions()
-    images: List[object] = []
-    for song in songs:
-        images.extend(render_song(song, opts))
-    if not images:
+    if not songs:
         raise ValueError("没有任何内容可渲染")
 
     base, ext = os.path.splitext(out)
     ext = ext or ".png"
     written: List[str] = []
-    if len(images) == 1:
-        images[0].save(out, format="PNG", compress_level=6)
-        written.append(out)
-    else:
-        for i, img in enumerate(images, 1):
-            p = "%s-%d%s" % (base, i, ext)
-            img.save(p, format="PNG", compress_level=6)
-            written.append(p)
+    for song in songs:
+        for img, pages in _iter_pages(song, opts):
+            path = out
+            if len(songs) > 1 or pages > 1:
+                path = "%s-%d%s" % (base, len(written) + 1, ext)
+            try:
+                img.save(path, format="PNG", compress_level=6)
+            finally:
+                img.close()
+            written.append(path)
     return written
 
 

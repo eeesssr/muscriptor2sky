@@ -11,12 +11,12 @@
         "name": "tempo-changes",
         "fileName": "tempo-changes.mid"
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -45,7 +45,7 @@
       "checks": [
         {
           "kind": "bpm",
-          "equals": 150.0
+          "equals": 600.0
         },
         {
           "kind": "keys-in-range"
@@ -58,12 +58,12 @@
         "fileName": "tempo-changes.mid",
         "grid": 0
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -101,12 +101,12 @@
         "fileName": "tempo-changes.mid",
         "grid": 0.125
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -144,12 +144,12 @@
         "fileName": "tempo-changes.mid",
         "transpose": "none"
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -187,12 +187,12 @@
         "fileName": "tempo-changes.mid",
         "pitchLevel": 3
       },
-      "sha256": "e49cffb21f1a5816dba2672eaf09e0a46e03de2ec4d17ff7b83512e99dddfb71",
+      "sha256": "b55f3cc5087e4cefe887ce65447d53f097aa07a5d6774b138ce702f852255751",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -230,12 +230,12 @@
         "fileName": "tempo-changes.mid",
         "encoding": "utf-8"
       },
-      "sha256": "245949ef3c4f081c3cbaba8928debdc3f530f8a0b0283bff407ed78151cd8627",
+      "sha256": "a016757e05155ad711bd51b88c42b5f9e0efcbade13d95d44449d55bc521d358",
       "size": 519,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -273,12 +273,12 @@
         "fileName": "tempo-changes.mid",
         "maxPoly": 2
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,
@@ -316,12 +316,12 @@
         "fileName": "tempo-changes.mid",
         "virtualNotes": true
       },
-      "sha256": "b7d419c0841972aa7c4f0b6438a7127ce36de4e060a76d84143125d8098f3270",
+      "sha256": "a5829d8a77a994ea6bf65173489e94ed358b1eb8429e6d725d5303c67d6c1e93",
       "size": 1040,
       "info": {
         "transpose": 0,
-        "bpm": 150.0,
-        "unitMs": 400,
+        "bpm": 600.0,
+        "unitMs": 100,
         "timeUnitBeats": 1.0,
         "range": [
           60,

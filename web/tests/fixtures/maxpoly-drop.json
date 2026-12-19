@@ -284,8 +284,8 @@
           "exact": 8,
           "octave": 0,
           "snapped": 0,
-          "merged": 0,
-          "dropped": 16
+          "merged": 1,
+          "dropped": 15
         },
         "drums": 0,
         "src": 24,
@@ -422,8 +422,8 @@
           "exact": 4,
           "octave": 0,
           "snapped": 0,
-          "merged": 0,
-          "dropped": 20
+          "merged": 1,
+          "dropped": 19
         },
         "drums": 0,
         "src": 24,

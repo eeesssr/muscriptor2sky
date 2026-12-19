@@ -30,7 +30,7 @@
 
   // 网页版独立编号，不是主仓库的版本号。
   // 主仓库（Python 包）版本见 pyproject.toml，两者不要混。
-  var VERSION = '1.6.1_web';
+  var VERSION = '1.7.0_web';
 
   // ============================================================ 常量
 
@@ -43,11 +43,11 @@
   // 虚音表（实验性）：目标音级 -> [键索引 a, 键索引 b, 音分误差, 说明]
   // 详见 core.py 的注释 —— 差音在物理上会被基音掩蔽，听感通常是「按错的两个音」。
   var VIRTUAL_NOTE_TABLE = {
-    1: [11, 14, 5.5, '差音 B4+C6 -> C#5'],
-    3: [5, 12, 6.1, '差音 F4+E5 -> D#4'],
-    6: [4, 9, 5.5, '差音 E4+F5 -> F#4'],
+    1: [6, 14, 5.5, '差音 B4+C6 -> C#5'],
+    3: [3, 9, 6.1, '差音 F4+E5 -> D#4'],
+    6: [2, 10, 5.5, '差音 E4+F5 -> F#4'],
     8: null,
-    10: [0, 11, 6.1, '差音 C4+B4 -> A#3']
+    10: [0, 6, 6.1, '差音 C4+B4 -> A#3']
   };
 
   function virtualPairFor(pitchClass) {
@@ -125,7 +125,7 @@
   function readVarlen(b, pos, end) {
     var val = 0;
     while (true) {
-      if (pos >= end) return { value: val, pos: pos };
+      if (pos >= end) throw new Error('MIDI 变长字段不完整');
       var byte = b[pos];
       pos += 1;
       val = val * 128 + (byte & 0x7F);
@@ -164,18 +164,20 @@
     var hdrLen = readU32(bytes, 4);
     var ntrk = (bytes[10] << 8) | bytes[11];
     var division = (bytes[12] << 8) | bytes[13];
+    if (!division || hdrLen < 6 || 8 + hdrLen > bytes.length) throw new Error('无效的 MIDI 文件头或 PPQ');
     if (division & 0x8000) throw new Error('不支持 SMPTE 时间格式');
 
     var m = { notes: [], ppq: division, tempos: [], drums: 0, ntracks: ntrk };
     var pos = 8 + hdrLen;
 
     for (var trkI = 0; trkI < ntrk; trkI++) {
-      if (pos + 8 > bytes.length) break;
+      if (pos + 8 > bytes.length) throw new Error('MIDI 轨道头缺失或不完整');
       if (bytes[pos] !== 0x4D || bytes[pos + 1] !== 0x54 ||
-          bytes[pos + 2] !== 0x72 || bytes[pos + 3] !== 0x6B) break;
+          bytes[pos + 2] !== 0x72 || bytes[pos + 3] !== 0x6B) throw new Error('MIDI 轨道头缺失或不完整');
       var ln = readU32(bytes, pos + 4);
       var trkStart = pos + 8;
-      var trkEnd = Math.min(trkStart + ln, bytes.length);
+      var trkEnd = trkStart + ln;
+      if (trkEnd > bytes.length) throw new Error('MIDI 轨道不完整');
       pos = trkStart + ln;
 
       var i = trkStart;
@@ -193,6 +195,7 @@
         else if (status === null) { i += 1; continue; }
 
         if (status === 0xFF) {
+          if (i >= trkEnd) throw new Error('MIDI 元事件不完整');
           var mtype = bytes[i];
           i += 1;
           var lr = readVarlen(bytes, i, trkEnd);
@@ -200,6 +203,7 @@
           i = lr.pos;
           var payload = i;
           i += ln2;
+          if (i > trkEnd) throw new Error('MIDI 元事件长度超出轨道');
           if (mtype === 0x51 && ln2 === 3) {
             m.tempos.push([tick, (bytes[payload] << 16) | (bytes[payload + 1] << 8) | bytes[payload + 2]]);
           }
@@ -263,51 +267,41 @@
   // ============================================================ tick -> 毫秒
 
   function TempoMap(ppq, tempos) {
+    if (!(ppq > 0)) throw new Error('PPQ 必须大于 0');
     this.ppq = ppq;
-    var tps;
-    if (tempos && tempos.length) {
-      tps = tempos.slice().sort(function (a, b) { return (a[0] - b[0]) || (a[1] - b[1]); });
-    } else {
-      tps = [[0, 500000]];
-    }
-    if (tps[0][0] !== 0) tps.unshift([0, 500000]);
-
-    var segs = [];
-    var prevTick = 0;
-    var prevUs = tps[0][1];
-    var ms = 0.0;
-    segs.push([0, 0.0, prevUs]);
-    for (var i = 1; i < tps.length; i++) {
-      var tk = tps[i][0], us = tps[i][1];
-      ms += (tk - prevTick) * prevUs / ppq / 1000.0;
-      segs.push([tk, ms, us]);
-      prevTick = tk;
+    this.segs = [];
+    var changes = new Map([[0, 500000]]);
+    (tempos || []).forEach(function (event) { changes.set(event[0], event[1]); });
+    var starts = Array.from(changes.keys()).sort(function (a, b) { return a - b; });
+    var prevTick = 0, prevUs = 0, elapsed = 0;
+    for (var i = 0; i < starts.length; i++) {
+      var tick = starts[i], us = changes.get(tick);
+      if (tick < 0 || !(us > 0)) throw new Error('无效的 MIDI 速度事件');
+      if (us === prevUs) continue;
+      elapsed += (tick - prevTick) * prevUs;
+      this.segs.push([tick, elapsed, us]);
+      prevTick = tick;
       prevUs = us;
     }
-    this.segs = segs;
   }
 
-  TempoMap.prototype.toMs = function (tick) {
-    var cur = this.segs[0];
-    for (var i = 0; i < this.segs.length; i++) {
-      var s = this.segs[i];
-      if (s[0] <= tick) cur = s; else break;
+  TempoMap.prototype.segment = function (tick) {
+    var lo = 0, hi = this.segs.length;
+    while (lo < hi) {
+      var mid = Math.floor((lo + hi) / 2);
+      if (this.segs[mid][0] <= tick) lo = mid + 1;
+      else hi = mid;
     }
-    return cur[1] + (tick - cur[0]) * cur[2] / this.ppq / 1000.0;
+    return Math.max(0, lo - 1);
+  };
+
+  TempoMap.prototype.toMs = function (tick) {
+    var cur = this.segs[this.segment(tick)];
+    return (cur[1] + (tick - cur[0]) * cur[2]) / this.ppq / 1000.0;
   };
 
   TempoMap.prototype.msPerBeat = function () {
     return this.segs[0][2] / 1000.0;
-  };
-
-  TempoMap.prototype.bpm = function () {
-    return pyRound(60000000.0 / this.segs[0][2]);
-  };
-
-  TempoMap.prototype.minMsPerBeat = function () {
-    var min = Infinity;
-    for (var i = 0; i < this.segs.length; i++) min = Math.min(min, this.segs[i][2] / 1000.0);
-    return min;
   };
 
   function selectMelody(notes, ppq) {
@@ -337,24 +331,25 @@
         var row = [], prevRow = [];
         for (var j = 0; j < candidates.length; j++) {
           var note = candidates[j];
-          var local = roundTo9((high - note.pitch) * 0.12 - Math.min(note.dur / ppq, 4.0) * 0.12 - note.vel * 0.0005);
+          var local = ((high - note.pitch) * 240 - note.vel) * ppq - Math.min(note.dur, 4 * ppq) * 240;
           if (i === 0) { row.push(local); prevRow.push(-1); continue; }
           var prevCandidates = phrase[i - 1], best = Infinity, bestIndex = -1;
           for (var k = 0; k < prevCandidates.length; k++) {
             var prevNote = prevCandidates[k];
             var leap = Math.abs(note.pitch - prevNote.pitch);
-            var transition = leap * 0.07 + Math.max(0, leap - 7) * 0.35;
-            if (note.track !== prevNote.track) transition += 1.25;
-            var value = roundTo9(costs[i - 1][k] + transition + local);
+            var transition = leap * 140 + Math.max(0, leap - 7) * 700;
+            if (note.track !== prevNote.track) transition += 2500;
+            var value = costs[k] + transition * ppq + local;
             if (value < best) { best = value; bestIndex = k; }
           }
           row.push(best); prevRow.push(bestIndex);
         }
-        costs.push(row); back.push(prevRow);
+        costs = row;
+        back.push(prevRow);
       }
       var index = 0;
-      for (i = 1; i < costs[costs.length - 1].length; i++) {
-        if (costs[costs.length - 1][i] < costs[costs.length - 1][index]) index = i;
+      for (i = 1; i < costs.length; i++) {
+        if (costs[i] < costs[index]) index = i;
       }
       var path = [index];
       for (i = phrase.length - 1; i > 0; i--) { index = back[i][index]; path.push(index); }
@@ -363,57 +358,47 @@
     return selected;
   }
 
-  function mapMelodyPath(melody, transpose, keys, ppq) {
-    var result = new Map();
-    if (!melody.length) return result;
-    var lo = keys[0], hi = keys[keys.length - 1], white = {};
-    for (var w = 0; w < keys.length; w++) white[pyMod(keys[w], 12)] = true;
-    var phrases = [];
-    for (var i = 0; i < melody.length; i++) {
-      var note = melody[i];
-      if (!phrases.length || note.start - phrases[phrases.length - 1][phrases[phrases.length - 1].length - 1].start > ppq * 2) phrases.push([]);
-      phrases[phrases.length - 1].push(note);
-    }
-    for (var ph = 0; ph < phrases.length; ph++) {
-      var phrase = phrases[ph], optionsByNote = [], costs = [], back = [];
-      for (i = 0; i < phrase.length; i++) {
-        var pitch = phrase[i].pitch + transpose;
-        var options = [];
-        for (var k = 0; k < keys.length; k++) {
-          var delta = Math.abs(pyMod(keys[k] - pitch, 12));
-          var pcDistance = Math.min(delta, 12 - delta);
-          if (pcDistance <= (white[pyMod(pitch, 12)] ? 0 : 1)) options.push(keys[k]);
-        }
-        optionsByNote.push(options.length ? options : [fold(pitch, lo, hi)]);
-      }
-      for (i = 0; i < phrase.length; i++) {
-        pitch = phrase[i].pitch + transpose;
-        var row = [], prevRow = [];
-        for (var j = 0; j < optionsByNote[i].length; j++) {
-          var key = optionsByNote[i][j];
-          var pitchDelta = Math.abs(pyMod(key - pitch, 12));
-          var pitchClassDistance = Math.min(pitchDelta, 12 - pitchDelta);
-          var local = roundTo9(pitchClassDistance * 0.6 + Math.abs(key - pitch) / 12.0 * 0.15);
-          if (i === 0) { row.push(local); prevRow.push(-1); continue; }
-          var prevPitch = phrase[i - 1].pitch + transpose;
-          var best = Infinity, bestIndex = -1;
-          for (var m = 0; m < optionsByNote[i - 1].length; m++) {
-            var srcInterval = pitch - prevPitch;
-            var outInterval = key - optionsByNote[i - 1][m];
-            var transition = Math.abs(outInterval - srcInterval) * 0.2;
-            if (srcInterval && outInterval && (srcInterval > 0) !== (outInterval > 0)) transition += 2.0;
-            var value = roundTo9(costs[i - 1][m] + local + transition);
-            if (value < best) { best = value; bestIndex = m; }
+  function mapMelodyPath(melody, transpose, keys, ppq, directions) {
+    var byPc = {}, result = new Map();
+    keys.forEach(function (key) {
+      var pc = pyMod(key, 12);
+      if (!byPc[pc]) byPc[pc] = [];
+      byPc[pc].push(key);
+    });
+    var start = 0;
+    while (start < melody.length) {
+      var end = start + 1;
+      while (end < melody.length && melody[end].start - melody[end - 1].start <= ppq * 2) end++;
+      var candidates = [], costs = [], back = [];
+      for (var i = start; i < end; i++) {
+        var pitch = melody[i].pitch + transpose;
+        var pc = pyMod(pitch, 12);
+        if (!byPc[pc]) pc = pyMod(pc + (directions[pc] ? 1 : -1), 12);
+        var choices = byPc[pc], row = [], prevRow = [];
+        for (var j = 0; j < choices.length; j++) {
+          var key = choices[j], local = Math.abs(key - pitch);
+          if (i === start) { row.push(local); prevRow.push(-1); continue; }
+          var src = melody[i].pitch - melody[i - 1].pitch;
+          var best = Infinity, index = -1;
+          var previous = candidates[candidates.length - 1];
+          for (var k = 0; k < previous.length; k++) {
+            var dst = key - previous[k];
+            var cost = costs[k] + local + 16 * Math.abs(dst - src) + (dst * src < 0 ? 160 : 0);
+            if (cost < best) { best = cost; index = k; }
           }
-          row.push(best); prevRow.push(bestIndex);
+          row.push(best); prevRow.push(index);
         }
-        costs.push(row); back.push(prevRow);
+        costs = row;
+        candidates.push(choices);
+        back.push(prevRow);
       }
-      var index = 0;
-      for (i = 1; i < costs[costs.length - 1].length; i++) if (costs[costs.length - 1][i] < costs[costs.length - 1][index]) index = i;
-      var path = [index];
-      for (i = phrase.length - 1; i > 0; i--) { index = back[i][index]; path.push(index); }
-      for (i = phrase.length - 1; i >= 0; i--) result.set(phrase[i], optionsByNote[i][path[phrase.length - 1 - i]]);
+      index = 0;
+      for (i = 1; i < costs.length; i++) if (costs[i] < costs[index]) index = i;
+      for (i = end - 1; i >= start; i--) {
+        result.set(melody[i], candidates[i - start][index]);
+        index = back[i - start][index];
+      }
+      start = end;
     }
     return result;
   }
@@ -427,36 +412,21 @@
   }
 
   function pickTranspose(weighted, keyPcs, lo, hi) {
-    if (!weighted || !weighted.length) return 0;
-    var total = 0;
-    var i;
-    for (i = 0; i < weighted.length; i++) total += weighted[i][1];
-    if (total === 0) total = 1.0;
-
-    var white = {};
-    for (var k in keyPcs) if (Object.prototype.hasOwnProperty.call(keyPcs, k)) white[k] = true;
-    var scale = { 0: 1, 2: 1, 4: 1, 5: 1, 7: 1, 9: 1, 11: 1 };
-    for (i = 0; i < 12; i++) {
-      var q = pyMod(lo + i, 12);
-      if (scale[q]) white[q] = true;
-    }
-
-    var bestKey = null;
-    var bestT = 0;
+    var weights = new Map(), total = 0;
+    (weighted || []).forEach(function (item) {
+      weights.set(item[0], (weights.get(item[0]) || 0) + item[1]);
+    });
+    weights.forEach(function (weight) { total += weight; });
+    var best = Infinity, bestT = 0;
     for (var t = -18; t <= 18; t++) {
-      var octaveErr = 0.0;
-      var pitchErr = 0.0;
-      for (i = 0; i < weighted.length; i++) {
-        var p = weighted[i][0], w = weighted[i][1];
-        var qq = p + t;
-        if (qq < lo || qq > hi) octaveErr += w;
-        else if (!white[pyMod(qq, 12)]) pitchErr += w;
-      }
-      var key = (octaveErr + pitchErr) / total;
-      var c0 = roundTo9(key);
-      var c1 = Math.abs(t);
-      if (bestKey === null || c0 < bestKey[0] || (c0 === bestKey[0] && c1 < bestKey[1])) {
-        bestKey = [c0, c1];
+      var loss = 0;
+      weights.forEach(function (w, p) {
+        var q = p + t;
+        if (q < lo || q > hi || !keyPcs[pyMod(q, 12)]) loss += w;
+      });
+      var score = roundTo9(loss / (total || 1));
+      if (score < best || (score === best && Math.abs(t) < Math.abs(bestT))) {
+        best = score;
         bestT = t;
       }
     }
@@ -464,98 +434,49 @@
   }
 
   function pickSnapDirections(melody, keys) {
-    var white = {};
-    var i;
-    for (i = 0; i < keys.length; i++) white[pyMod(keys[i], 12)] = true;
-    var black = [];
-    for (var pc = 0; pc < 12; pc++) if (!white[pc]) black.push(pc);
-    if (!black.length || !melody || !melody.length || keys.length < 2) return {};
-
-    var lo = keys[0], hi = keys[keys.length - 1];
-
-    function snapWith(p, up) {
-      var q = p;
-      while (q < lo) q += 12;
-      while (q > hi) q -= 12;
-      if (white[pyMod(q, 12)]) return q;
-      var c = q + (up ? 1 : -1);
-      if (white[pyMod(c, 12)]) return c;
-      c = q + (up ? 2 : -2);
-      return white[pyMod(c, 12)] ? c : q;
+    if (!melody || !melody.length || keys.length < 2) return {};
+    var white = {}, black = [], offsets = [];
+    keys.forEach(function (k) { white[pyMod(k, 12)] = true; });
+    for (var pc = 0; pc < 12; pc++) {
+      if (!white[pc]) black.push(pc);
+      offsets.push(0);
     }
-
-    function contourOf(seq) {
-      var r = [];
-      for (var j = 0; j + 1 < seq.length; j++) {
-        var d = pyMod(seq[j + 1] - seq[j], 12);
-        if (d > 6) d -= 12;
-        r.push(d);
-      }
-      return r;
+    if (!black.length) return {};
+    // 每种相邻音级对只计算一次。两端最多各移半音，超过两半音的跳进不会压成同音。
+    var pairs = new Map();
+    for (var i = 1; i < melody.length; i++) {
+      var a = pyMod(melody[i - 1], 12), b = pyMod(melody[i], 12);
+      var delta = melody[i] - melody[i - 1];
+      if (!delta || (white[a] && white[b])) continue;
+      var interval = Math.max(-3, Math.min(3, delta));
+      var id = (a * 12 + b) * 7 + interval;
+      if (!pairs.has(id)) pairs.set(id, { a: a, b: b, interval: interval, count: 0 });
+      pairs.get(id).count++;
     }
-
-    var srcContour = contourOf(melody);
-
-    function fit(choice) {
-      var o = [];
-      for (var j = 0; j < melody.length; j++) {
-        var m = pyMod(melody[j], 12);
-        var up = Object.prototype.hasOwnProperty.call(choice, m) ? choice[m] : true;
-        o.push(snapWith(melody[j], up));
-      }
-      var b = contourOf(o);
-      var n = Math.min(srcContour.length, b.length);
-      var s = 0;
-      for (j = 0; j < n; j++) if (srcContour[j] === b[j]) s += 1;
-      return s;
+    var bestCost = Infinity, bestMask = 0;
+    for (var mask = 0; mask < (1 << black.length); mask++) {
+      for (i = 0; i < black.length; i++) offsets[black[i]] = (mask & (1 << i)) ? 1 : -1;
+      var cost = 0;
+      pairs.forEach(function (pair) {
+        var change = offsets[pair.b] - offsets[pair.a];
+        var mapped = pair.interval + change;
+        cost += pair.count * (change * change + (!mapped ? 4 : 0) + (mapped * pair.interval < 0 ? 8 : 0));
+      });
+      if (cost < bestCost) { bestCost = cost; bestMask = mask; }
     }
-
-    var bestFit = -1;
-    var bestChoice = {};
-    for (i = 0; i < black.length; i++) bestChoice[black[i]] = true;
-
-    var totalMasks = 1 << black.length;
-    for (var mask = 0; mask < totalMasks; mask++) {
-      var choice = {};
-      for (var bi = 0; bi < black.length; bi++) choice[black[bi]] = !!((mask >> bi) & 1);
-      var f = fit(choice);
-      if (f > bestFit) { bestFit = f; bestChoice = choice; }
-    }
-    return bestChoice;
+    var result = {};
+    for (i = 0; i < black.length; i++) result[black[i]] = !!(bestMask & (1 << i));
+    return result;
   }
 
   function snap(p, keys, preferUp, bassPc) {
-    var above = [], below = [];
+    var above = null, below = null;
     for (var i = 0; i < keys.length; i++) {
-      if (keys[i] > p) above.push(keys[i]);
-      else if (keys[i] < p) below.push(keys[i]);
+      if (keys[i] < p) below = keys[i];
+      if (keys[i] > p) { above = keys[i]; break; }
     }
-    var cands = [];
-    if (above.length) cands.push(above[0]);
-    if (below.length) cands.push(below[below.length - 1]);
-    if (!cands.length) return keys[0];
-
-    function rank(k) {
-      var d = Math.abs(k - p);
-      var wrongSide = ((k > p) === !!preferUp) ? 0 : 1;
-      var cons = 0;
-      if (bassPc !== null && bassPc !== undefined) {
-        cons = CONSONANT[pyMod(k - bassPc, 12)] ? 0 : 1;
-      }
-      return [wrongSide, cons, d];
-    }
-
-    var best = null;
-    var bestK = cands[0];
-    for (i = 0; i < cands.length; i++) {
-      var r = rank(cands[i]);
-      if (best === null || r[0] < best[0] ||
-          (r[0] === best[0] && (r[1] < best[1] || (r[1] === best[1] && r[2] < best[2])))) {
-        best = r;
-        bestK = cands[i];
-      }
-    }
-    return bestK;
+    if (above === null) return below === null ? keys[0] : below;
+    return preferUp || below === null ? above : below;
   }
 
   // ============================================================ 节拍网格
@@ -569,7 +490,7 @@
     if (maxRelErr === undefined) maxRelErr = 0.03;
     if (!(bpm > 0)) return 120.0;
     var cell = 60000.0 / bpm;
-    if (Math.abs(cell - pyRound(cell)) < 1e-6) return pyRound(bpm) * 1.0;
+    if (Math.abs(cell - pyRound(cell)) < 1e-6) return bpm;
 
     var best = null;
     var i, cand, rel;
@@ -579,18 +500,9 @@
       if (rel > maxRelErr) continue;
       if (best === null || rel < best.rel) best = { rel: rel, cand: cand };
     }
-    var limits = [0.03, 0.06, 0.10, 0.20, 0.50, 1.00];
-    for (var li = 0; li < limits.length; li++) {
-      var limit = limits[li];
-      for (i = 0; i < _BPM_DIVISORS.length; i++) {
-        cand = _BPM_DIVISORS[i];
-        rel = Math.abs(cand - bpm) / bpm;
-        if (rel > limit) continue;
-        if (best === null || rel < best.rel) best = { rel: rel, cand: cand };
-      }
-      if (best !== null) break;
-    }
-    return best ? best.cand * 1.0 : pyRound(bpm) * 1.0;
+    if (best) return best.cand;
+    var nearby = 60000 / Math.max(1, pyRound(cell));
+    return Math.abs(nearby - bpm) / bpm <= maxRelErr ? nearby : bpm;
   }
 
   function snapBeatPosition(pos, subdivision) {
@@ -614,28 +526,78 @@
     return out;
   }
 
+  function gapGcd(times) {
+    var g = 0;
+    for (var i = 1; i < times.length; i++) g = gcd(g, times[i] - times[i - 1]);
+    return g;
+  }
+
   function gridCompatible(msValues, bpm) {
-    if (!msValues || !msValues.length || !(bpm > 0)) return false;
-    var cell = 60000.0 / bpm;
-    if (Math.abs(cell - pyRound(cell)) > 1e-6) return false;
-    var cellI = pyRound(cell);
+    if (!msValues || !msValues.length || !Number.isFinite(bpm) || bpm <= 0) return false;
+    var cell = 60000 / bpm;
+    if (cell < 2 || Math.abs(cell - pyRound(cell)) > 1e-6) return false;
+    var times = uniqSortedInts(msValues);
+    return times[0] >= 0 && (times.length === 1 || gapGcd(times) === pyRound(cell));
+  }
 
-    var ts = uniqSortedInts(msValues);
-    if (ts.length < 2) return true;
+  function tempoGrid(times) {
+    if (times.length < 3 || gapGcd(times) >= 2) return times;
+    var shortest = Infinity;
+    for (var i = 1; i < times.length; i++) shortest = Math.min(shortest, times[i] - times[i - 1]);
+    if (shortest <= 2) return times;
+    var limit = Math.min(25, Math.max(2, Math.floor(shortest / 4)));
+    var bestScore = Infinity, best = times;
+    for (var cell = limit; cell > Math.max(1, Math.floor(limit * 2 / 3)); cell--) {
+      var candidate = [times[0]], score = 0, prev = 0;
+      for (i = 1; i < times.length; i++) {
+        var offset = times[i] - times[0];
+        var t = pyRound(offset / cell) * cell;
+        var e = t - offset;
+        score += (e - prev) * (e - prev) + e * e;
+        candidate.push(times[0] + t);
+        prev = e;
+      }
+      if (score < bestScore) { bestScore = score; best = candidate; }
+    }
+    return best;
+  }
 
-    var deltas = [];
-    var i;
-    for (i = 0; i + 1 < ts.length; i++) if (ts[i + 1] > ts[i]) deltas.push(ts[i + 1] - ts[i]);
-    if (!deltas.length) return true;
-
-    var gAll = 0;
-    for (i = 0; i < deltas.length; i++) gAll = gcd(gAll, deltas[i]);
-    if (gAll <= 0) return false;
-    for (i = 0; i < ts.length; i++) if (pyMod(ts[i], gAll) !== 0) return false;
-
-    var ratio = cellI / gAll;
-    var lr = ratio > 0 ? Math.log2(ratio) : 0.0;
-    return Math.abs(lr - pyRound(lr)) < 0.05;
+  // 恒速整段共用同一格长。变速按累计时间选网格。grid=0 只做毫秒取整。
+  function timeBuckets(notes, tempo, grid, bpm) {
+    var bySlot = new Map();
+    notes.forEach(function (n) {
+      var slot = grid ? pyRound(n.start / tempo.ppq / grid) : n.start;
+      if (!bySlot.has(slot)) bySlot.set(slot, []);
+      bySlot.get(slot).push(n);
+    });
+    var slots = Array.from(bySlot.keys()).sort(function (a, b) { return a - b; });
+    var ticks = grid ? slots.map(function (s) { return s * grid * tempo.ppq; }) : slots;
+    var beatMs = bpm ? 60000 / bpm : tempo.msPerBeat();
+    var times = ticks.map(function (t) {
+      return pyRound(bpm ? t / tempo.ppq * beatMs : tempo.toMs(t));
+    });
+    if (grid && slots.length > 1) {
+      var segment = tempo.segment(ticks[0]);
+      var next = tempo.segs[segment + 1];
+      if (bpm || !next || ticks[ticks.length - 1] <= next[0]) {
+        var stride = gapGcd(slots);
+        var msPerBeat = bpm ? beatMs : tempo.segs[segment][2] / 1000;
+        var step = stride * grid * msPerBeat;
+        if (step >= 2) {
+          var first = times[0];
+          times = slots.map(function (s) { return first + (s - slots[0]) / stride * pyRound(step); });
+        }
+      } else {
+        times = tempoGrid(times);
+      }
+    }
+    var buckets = new Map();
+    times.forEach(function (ms, i) {
+      if (!buckets.has(ms)) buckets.set(ms, []);
+      var group = buckets.get(ms);
+      bySlot.get(slots[i]).forEach(function (n) { group.push(n); });
+    });
+    return { buckets: buckets, unitMs: gapGcd(times) || Math.max(1, pyRound(beatMs)) };
   }
 
   // ============================================================ 参数
@@ -684,265 +646,124 @@
 
   // ============================================================ MIDI -> 光遇
 
+  function priority(a, b) {
+    return Number(b.melody) - Number(a.melody) || b.note.vel - a.note.vel || b.note.dur - a.note.dur;
+  }
+
+  function limitChord(chord, limit, keys, ppq) {
+    if (!limit || chord.length <= limit) return chord;
+    var lead = chord.filter(function (p) { return p.melody; }).sort(priority);
+    if (lead.length >= limit) return lead.slice(0, limit);
+    var bass = Math.min.apply(null, chord.map(function (p) { return keys[p.key]; }));
+    var melody = lead.length ? keys[lead[0].key] : null;
+    function salient(p) {
+      var pitch = keys[p.key];
+      var harmony = CONSONANT[pyMod(pitch - bass, 12)] ||
+                    (melody !== null && CONSONANT[pyMod(pitch - melody, 12)]);
+      return p.note.vel * 0.05 + Math.min(p.note.dur / ppq, 4) +
+             (pitch === bass ? 3 : 0) + (harmony ? 2 : 0);
+    }
+    var accompaniment = chord.filter(function (p) { return !p.melody; });
+    accompaniment.sort(function (a, b) { return salient(b) - salient(a); });
+    return lead.concat(accompaniment.slice(0, limit - lead.length));
+  }
+
   function midiToSky(midi, opts) {
     opts = normalizeOpts(opts);
-    var ppq = midi.ppq;
-    var tmap = new TempoMap(ppq, midi.tempos);
+    if (!Number.isInteger(opts.root) || opts.root < 0 || opts.root > 103)
+      throw new Error('root 必须在 0..103 内，最高键不能超过 MIDI 127');
+    if (opts.transpose !== 'auto' && opts.transpose !== 'none') throw new Error('transpose 必须是 auto 或 none');
+    if (!Number.isInteger(opts.maxPoly) || opts.maxPoly < 0) throw new Error('maxPoly 必须是非负整数');
+    if (!Number.isFinite(opts.grid) || opts.grid < 0) throw new Error('grid 必须是非负数');
+    if (opts.bpm !== null && (!Number.isFinite(opts.bpm) || opts.bpm <= 0)) throw new Error('bpm 必须大于 0');
+    if (!Number.isInteger(opts.pitchLevel) || opts.pitchLevel < 0 || opts.pitchLevel > 11)
+      throw new Error('pitchLevel 必须在 0..11 内');
+
+    var tempo = new TempoMap(midi.ppq, midi.tempos);
     var keys = buildKeys(opts.root, 15);
     var lo = keys[0], hi = keys[keys.length - 1];
-    var keyPcs = {};
-    var i, j;
-    for (i = 0; i < keys.length; i++) keyPcs[pyMod(keys[i], 12)] = true;
-    var gridBeats = (opts.grid && opts.grid > 0) ? opts.grid : 0.0;
-
-    var notes = [];
-    for (i = 0; i < midi.notes.length; i++) if (midi.notes[i].dur >= 1) notes.push(midi.notes[i]);
+    var keyIndex = {}, keyPcs = {};
+    keys.forEach(function (key, i) { keyIndex[key] = i; keyPcs[pyMod(key, 12)] = true; });
+    var notes = midi.notes.filter(function (n) { return n.dur >= 1; });
     if (!notes.length) return { notes: [], info: { error: '没有可用音符' } };
 
-    var n;
-    var melodyNotes = selectMelody(notes, ppq);
-    var melodyNoteIds = new Set(melodyNotes);
-    var melody = melodyNotes.map(function (n) { return n.pitch; });
-
-    // ---- 移调 ----
-    var transpose;
-    if (opts.transpose === 'none') {
-      transpose = 0;
-    } else {
-      var weighted = [];
-      for (i = 0; i < notes.length; i++) weighted.push([notes[i].pitch, melodyNoteIds.has(notes[i]) ? 1.0 : 0.2]);
+    var melody = selectMelody(notes, midi.ppq);
+    var melodyIds = new Set(melody);
+    var transpose = 0;
+    if (opts.transpose === 'auto') {
+      var weighted = notes.map(function (n) { return [n.pitch, melodyIds.has(n) ? 5 : 1]; });
       transpose = pickTranspose(weighted, keyPcs, lo, hi);
     }
-    var melodyTargets = mapMelodyPath(melodyNotes, transpose, keys, ppq);
+    var pitches = melody.map(function (n) { return n.pitch + transpose; });
+    var playable = pitches.filter(function (p) { return keyPcs[pyMod(p, 12)]; }).length;
+    var directions = pickSnapDirections(pitches, keys);
+    var targets = mapMelodyPath(melody, transpose, keys, midi.ppq, directions);
+    var timeline = timeBuckets(notes, tempo, opts.grid, opts.bpm);
 
-    // ---- 旋律走向 ----
-    var ordered = notes.slice().sort(function (a, b) {
-      return (a.start - b.start) || (a.pitch - b.pitch);
-    });
-    var nxt = new Map();
-    var prv = new Map();
-    for (i = 0; i < ordered.length; i++) {
-      if (i + 1 < ordered.length) nxt.set(ordered[i], ordered[i + 1].pitch);
-      if (i > 0) prv.set(ordered[i], ordered[i - 1].pitch);
-    }
-
-    // ---- 按拍位置分桶（不是毫秒！）----
-    var buckets = new Map();
-    for (i = 0; i < notes.length; i++) {
-      n = notes[i];
-      var beat = n.start / ppq;
-      if (gridBeats > 0) beat = pyRound(beat / gridBeats) * gridBeats;
-      beat = snapBeatPosition(beat, BEAT_SUBDIVISION);
-      if (!buckets.has(beat)) buckets.set(beat, []);
-      buckets.get(beat).push(n);
-    }
-
-    var out = [];
+    var out = [], melodyKept = 0;
     var stat = { exact: 0, octave: 0, snapped: 0, merged: 0, dropped: 0 };
-    var melodyKept = 0;
-
-    var bpmRaw = (opts.bpm || tmap.bpm()) * 1.0;
-    var bpmNow = gridSafeBpm(bpmRaw);
-
-    // ---- 求最细音符，据此定 cell ----
-    var tickG = 0;
-    buckets.forEach(function (v, p) {
-      tickG = gcd(tickG, Math.abs(pyRound(p * BEAT_SUBDIVISION)));
-    });
-    if (tickG <= 0) tickG = BEAT_SUBDIVISION;
-    tickG = Math.min(tickG, BEAT_SUBDIVISION);
-    var finestBeats = tickG / BEAT_SUBDIVISION;
-
-    var oldCell = 60000.0 / bpmRaw;
-    var finestMs = Math.max(1.0, finestBeats * (opts.bpm ? oldCell : tmap.minMsPerBeat()));
-    var cellMs = Math.max(1, pyRound(finestMs));
-    if (cellMs > 1 && Math.abs(cellMs - finestMs) > 0.4) cellMs = Math.max(1, pyRound(finestMs));
-
-    bpmNow = 60000.0 / cellMs;
-    var unitMs = cellMs;
-    var timeUnitBeats = 1.0;
-
-    // ---- 统一黑键吸附方向 ----
-    var melShifted = [];
-    for (i = 0; i < melody.length; i++) melShifted.push(melody[i] + transpose);
-    var snapDirs = pickSnapDirections(melShifted, keys);
-
-    var bucketKeys = [];
-    buckets.forEach(function (v, k) { bucketKeys.push(k); });
-    bucketKeys.sort(function (a, b) { return a - b; });
-
-    for (var bk = 0; bk < bucketKeys.length; bk++) {
-      var beatPos = bucketKeys[bk];
-      var grp = buckets.get(beatPos);
-      var raw = [];
-
-      for (i = 0; i < grp.length; i++) {
-        n = grp[i];
-        var q = n.pitch + transpose;
-        var folded = fold(q, lo, hi);
-        var isScale = !!keyPcs[pyMod(folded, 12)];
-        var np = nxt.has(n) ? nxt.get(n) : null;
-        var pp = prv.has(n) ? prv.get(n) : null;
-        var preferUp;
-        if (np !== null && np !== undefined && np !== n.pitch) preferUp = np > n.pitch;
-        else if (pp !== null && pp !== undefined && pp !== n.pitch) preferUp = n.pitch > pp;
-        else preferUp = true;
-        raw.push([n, q, folded, isScale, preferUp, melodyNoteIds.has(n)]);
-      }
-
-      var bassPc = null;
-      if (raw.length) {
-        var minFold = raw[0][2];
-        for (i = 1; i < raw.length; i++) if (raw[i][2] < minFold) minFold = raw[i][2];
-        bassPc = pyMod(minFold, 12);
-      }
-
-      var picked = [];
-      for (i = 0; i < raw.length; i++) {
-        var it = raw[i];
-        var kk, how;
-        if (melodyTargets.has(it[0])) {
-          kk = melodyTargets.get(it[0]);
-          how = !keyPcs[pyMod(it[2], 12)] ? 'snapped' : ((it[1] !== kk) ? 'octave' : 'exact');
-        } else if (it[3]) {
-          kk = it[2];
-          how = (it[1] !== it[2]) ? 'octave' : 'exact';
-        } else {
-          var mp = pyMod(it[2], 12);
-          var dirUp = Object.prototype.hasOwnProperty.call(snapDirs, mp) ? snapDirs[mp] : it[4];
-          kk = snap(it[2], keys, dirUp, bassPc);
-          how = 'snapped';
-        }
-        picked.push([it[0], kk, how, it[1], it[5]]);
-      }
-
-      // ---- 复音限制：主旋律优先保留 ----
-      if (opts.maxPoly && picked.length > opts.maxPoly) {
-        var melodyPicks = [], accompPicks = [];
-        for (i = 0; i < picked.length; i++) {
-          if (picked[i][4]) melodyPicks.push(picked[i]); else accompPicks.push(picked[i]);
-        }
-        melodyPicks.sort(function (a, b) {
-          return (b[0].vel - a[0].vel) || (b[0].dur - a[0].dur);
-        });
-        var kept = melodyPicks.slice(0, opts.maxPoly);
-        var remaining = opts.maxPoly - kept.length;
-        if (remaining > 0 && accompPicks.length) {
-          var bassPitch = picked[0][1];
-          for (i = 1; i < picked.length; i++) if (picked[i][1] < bassPitch) bassPitch = picked[i][1];
-          var bassPc = pyMod(bassPitch, 12);
-          var melodyPc = kept.length ? kept[0][1] % 12 : null;
-          var accompSorted = accompPicks.slice().sort(function (a, b) {
-            function score(it) {
-              var relBass = pyMod(it[1] - bassPc, 12);
-              var relMelody = melodyPc === null ? -1 : pyMod(it[1] - melodyPc, 12);
-              var harmony = [0, 3, 4, 7, 8, 9].indexOf(relBass) >= 0 || [0, 3, 4, 7, 8, 9].indexOf(relMelody) >= 0;
-              return it[0].vel * 0.05 + Math.min(it[0].dur / ppq, 4.0) + (it[1] % 12 === bassPc ? 3.0 : 0.0) + (harmony ? 2.0 : 0.0);
-            }
-            return score(b) - score(a);
-          });
-          for (i = 0; i < remaining && i < accompSorted.length; i++) kept.push(accompSorted[i]);
-          stat.dropped += accompPicks.length - remaining;
-        } else {
-          stat.dropped += accompPicks.length;
-        }
-        picked = kept.slice().sort(function (a, b) { return a[1] - b[1]; });
-      }
-
-      // ---- 同键合并：主旋律优先 ----
+    timeline.buckets.forEach(function (group, ms) {
+      // 先按实际毫秒和键索引合并，再分配复音名额。
       var seen = new Map();
-      for (i = 0; i < picked.length; i++) {
-        var pk = picked[i];
-        if (seen.has(pk[1])) {
-          stat.merged += 1;
-          var oldv = seen.get(pk[1]);
-          if (pk[4] || (!oldv[2] && pk[0].vel > oldv[0].vel)) {
-            seen.set(pk[1], [pk[0], pk[2], pk[4]]);
-          }
+      group.forEach(function (n) {
+        var pitch = n.pitch + transpose, pc = pyMod(pitch, 12);
+        var isMelody = melodyIds.has(n), target;
+        if (isMelody) {
+          target = targets.get(n);
         } else {
-          seen.set(pk[1], [pk[0], pk[2], pk[4]]);
+          target = fold(pitch, lo, hi);
+          if (!keyPcs[pc]) target += directions[pc] ? 1 : -1;
         }
-      }
+        var how = !keyPcs[pc] ? 'snapped' : (pitch === target ? 'exact' : 'octave');
+        var pick = { note: n, key: keyIndex[target], how: how, melody: isMelody };
+        var old = seen.get(pick.key);
+        if (!old || priority(pick, old) < 0) seen.set(pick.key, pick);
+      });
 
-      var wallMs = opts.bpm ? beatPos * oldCell : tmap.toMs(beatPos * ppq);
-      var ms = pyRound(wallMs / unitMs) * unitMs;
-      if (ms < 0) ms = 0;
-
-      // ---- 虚音（实验性）----
-      var virtualExtra = {};
+      stat.merged += group.length - seen.size;
+      var kept = limitChord(Array.from(seen.values()), opts.maxPoly, keys, midi.ppq);
+      stat.dropped += seen.size - kept.length;
+      var chord = new Map();
+      kept.forEach(function (pick) {
+        stat[pick.how]++;
+        if (pick.melody) melodyKept++;
+        chord.set(pick.key, {
+          time: ms, key: pick.key, layer: 1, srcPitch: pick.note.pitch, how: pick.how
+        });
+      });
       if (opts.virtualNotes) {
-        for (i = 0; i < picked.length; i++) {
-          var pv = picked[i];
-          if (pv[2] !== 'snapped') continue;
-          var pair = virtualPairFor(pyMod(pv[3], 12));
-          if (pair === null) continue;
-          virtualExtra[pair[0]] = Math.max(virtualExtra[pair[0]] || 0, 1);
-          virtualExtra[pair[1]] = Math.max(virtualExtra[pair[1]] || 0, 1);
+        kept.forEach(function (pick) {
+          if (pick.how !== 'snapped') return;
+          var pair = virtualPairFor(pick.note.pitch + transpose - lo);
+          if (!pair) return;
+          var missing = pair.slice(0, 2).filter(function (key) { return !chord.has(key); });
+          if (opts.maxPoly && chord.size + missing.length > opts.maxPoly) return;
+          missing.forEach(function (key) {
+            chord.set(key, { time: ms, key: key, layer: 1, srcPitch: 0, how: 'virtual' });
+          });
           stat.virtual = (stat.virtual || 0) + 1;
-        }
-      }
-
-      var seenKeys = [];
-      seen.forEach(function (v, k) { seenKeys.push(k); });
-      seenKeys.sort(function (a, b) { return a - b; });
-      for (i = 0; i < seenKeys.length; i++) {
-        var kIdx = seenKeys[i];
-        var sv = seen.get(kIdx);
-        stat[sv[1]] += 1;
-        if (sv[2]) melodyKept += 1;
-        out.push({
-          time: ms,
-          key: keys.indexOf(kIdx),
-          layer: 1,
-          srcPitch: kIdx - transpose,
-          how: sv[1]
         });
       }
+      Array.from(chord.keys()).sort(function (a, b) { return a - b; }).forEach(function (key) {
+        out.push(chord.get(key));
+      });
+    });
 
-      var veKeys = Object.keys(virtualExtra).map(Number).sort(function (a, b) { return a - b; });
-      for (i = 0; i < veKeys.length; i++) {
-        if (seen.has(veKeys[i])) continue;
-        out.push({ time: ms, key: veKeys[i], layer: 1, srcPitch: 0, how: 'virtual' });
-      }
-    }
-
-    out.sort(function (a, b) { return (a.time - b.time) || (a.key - b.key); });
-
-    // ---- 后验校准：数出实际 gcd，反推 bpm ----
-    if (out.length) {
-      var times = uniqSortedInts(out.map(function (s) { return s.time; }));
-      if (times.length >= 2) {
-        var gOut = 0;
-        for (i = 0; i + 1 < times.length; i++) gOut = gcd(gOut, times[i + 1] - times[i]);
-        if (gOut > 0 && gOut !== unitMs) {
-          unitMs = gOut;
-          cellMs = gOut;
-          bpmNow = 60000.0 / cellMs;
-          timeUnitBeats = 1.0;
-        }
-      }
-    }
-
-    var melodyTotal = melodyNoteIds.size;
+    var bpm = timeline.unitMs > 1 ? 60000 / timeline.unitMs : (opts.bpm || 60000 / tempo.msPerBeat());
     var info = {
       transpose: transpose,
-      bpm: bpmNow,
-      timeUnitBeats: timeUnitBeats,
-      unitMs: unitMs,
+      bpm: bpm,
+      timeUnitBeats: 1.0,
+      unitMs: timeline.unitMs,
       range: [lo, hi],
       stat: stat,
       drums: midi.drums,
       src: notes.length,
-      playability: 100.0 * (1.0 - stat.snapped / Math.max(1, notes.length)),
-      melody: {
-        total: melodyTotal,
-        kept: melodyKept,
-        rate: 100.0 * melodyKept / Math.max(1, melodyTotal)
-      },
+      playability: 100.0 * playable / melody.length,
+      melody: { total: melody.length, kept: melodyKept, rate: 100.0 * melodyKept / melody.length },
       pitchLevel: opts.pitchLevel,
-      gridOk: gridCompatible(out.map(function (s) { return s.time; }), bpmNow)
+      gridOk: gridCompatible(Array.from(timeline.buckets.keys()), bpm)
     };
-
     return { notes: out, info: info };
   }
 
@@ -1077,11 +898,12 @@
       var rec = {
         name: s.name || '',
         author: s.author || '',
-        bpm: Math.trunc(s.bpm === undefined ? 300 : s.bpm),
+        bpm: Number(s.bpm === undefined ? 300 : s.bpm),
         bitsPerPage: s.bitsPerPage === undefined ? 16 : s.bitsPerPage,
         pitchLevel: s.pitchLevel === undefined ? 0 : s.pitchLevel,
         notes: []
       };
+      if (!Number.isFinite(rec.bpm) || rec.bpm <= 0) throw new Error('琴谱 bpm 必须大于 0');
       var sn = s.songNotes || [];
       for (var j = 0; j < sn.length; j++) {
         var k = String(sn[j].key);
@@ -1139,7 +961,11 @@
     var keys = buildKeys(opts.root, 15);
     var bpm = song.bpm || 300;
     var ppq = opts.ppq;
-    var msPerBeat = 60000.0 / bpm;
+    if (!Number.isInteger(opts.root) || opts.root < 0 || opts.root > 103 ||
+        !Number.isInteger(ppq) || ppq < 1 || ppq > 32767) throw new Error('root 应在 0..103 内，ppq 应在 1..32767 内');
+    if (!Number.isFinite(opts.noteLen) || opts.noteLen <= 0) throw new Error('noteLen 必须大于 0');
+    var tempoUs = Math.min(0xFFFFFF, Math.max(1, pyRound(60000000 / bpm)));
+    var msPerBeat = tempoUs / 1000;
     var ev = [];
     for (var i = 0; i < song.notes.length; i++) {
       var ms = song.notes[i][0], layer = song.notes[i][1], idx = song.notes[i][2];
@@ -1151,7 +977,6 @@
       ev.push([tick, 0x90 | ch, pitch, 100]);
       ev.push([tick + dur, 0x80 | ch, pitch, 64]);
     }
-    var tempoUs = pyRound(60000.0 / bpm * 1000.0);
     return writeMidiFile(ev, ppq, 0, tempoUs);
   }
 

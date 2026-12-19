@@ -149,7 +149,7 @@
         "fileName": "black-keys-heavy.mid",
         "transpose": "none"
       },
-      "sha256": "820c3fd3eba635eabda6e700ab8d4a60bf8dcc1ced092ce6fef8bab995eb37f0",
+      "sha256": "79615af80adf03dd718241765bc0bae1a93d0b6e41b0b0c9880cf33c291070ca",
       "size": 1496,
       "info": {
         "transpose": 0,
@@ -170,7 +170,7 @@
         "drums": 0,
         "src": 20,
         "noteCount": 20,
-        "playability": 5.000000000000004,
+        "playability": 5.0,
         "melody": {
           "total": 20,
           "kept": 20,
@@ -408,6 +408,98 @@
         {
           "kind": "size-ne"
         },
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "black-keys-heavy",
+        "fileName": "black-keys-heavy.mid",
+        "transpose": "none",
+        "virtualNotes": true,
+        "maxPoly": 2
+      },
+      "sha256": "936465e78aaddfe0ec7d64fe06779b450c4a8569d47d5eab1b8241dd1264a76c",
+      "size": 1720,
+      "info": {
+        "transpose": 0,
+        "bpm": 240.0,
+        "unitMs": 250,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 1,
+          "octave": 0,
+          "snapped": 19,
+          "merged": 0,
+          "dropped": 0,
+          "virtual": 4
+        },
+        "drums": 0,
+        "src": 20,
+        "noteCount": 24,
+        "playability": 5.0,
+        "melody": {
+          "total": 20,
+          "kept": 20,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "virtual-limit",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "black-keys-heavy",
+        "fileName": "black-keys-heavy.mid",
+        "transpose": "none",
+        "root": 57,
+        "virtualNotes": true
+      },
+      "sha256": "7383ff1442a34caa31f36ffbe5b485ea50dce4f68f540fe3b7eab69083069c14",
+      "size": 2232,
+      "info": {
+        "transpose": 0,
+        "bpm": 240.0,
+        "unitMs": 250,
+        "timeUnitBeats": 1.0,
+        "range": [
+          57,
+          81
+        ],
+        "stat": {
+          "exact": 12,
+          "octave": 0,
+          "snapped": 8,
+          "merged": 0,
+          "dropped": 0,
+          "virtual": 8
+        },
+        "drums": 0,
+        "src": 20,
+        "noteCount": 33,
+        "playability": 60.0,
+        "melody": {
+          "total": 20,
+          "kept": 20,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "virtual-root-57",
+      "checks": [
         {
           "kind": "keys-in-range"
         }

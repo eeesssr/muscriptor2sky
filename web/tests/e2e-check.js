@@ -70,6 +70,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await sleep(800);
   console.log('after file select, actions hidden =', await ev('document.getElementById("actions").hidden'));
 
+  // 让下载的曲名与 Python 示例一致，再逐字节比对。
+  await ev('document.getElementById("opt-name").value = "DJ OKAWARI - Flower Dance"');
   await ev('document.getElementById("convert-btn").click()');
   for (let i = 0; i < 40; i++) {
     await sleep(300);
@@ -77,6 +79,17 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     if (done) break;
   }
   console.log('result shown =', await ev('!document.getElementById("result").hidden'));
+
+  await ev('document.getElementById("download-btn").click()');
+  const reference = fs.readFileSync(path.join(path.dirname(MIDI), 'output.txt'));
+  const downloaded = path.join(DL, 'flower-dance.txt');
+  for (let i = 0; i < 50 && !fs.existsSync(downloaded); i++) await sleep(100);
+  if (!fs.existsSync(downloaded) || !reference.equals(fs.readFileSync(downloaded))) {
+    console.error('FAIL: 浏览器下载的 txt 与 Python 示例不一致');
+    process.exitCode = 1;
+  } else {
+    console.log('txt matches Python example');
+  }
 
   // ---- 简谱预览：默认折叠且**没有预生成**
   const pvOpen = await ev('document.getElementById("preview-box").open');
@@ -99,12 +112,23 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   // ---- 点「生成图片」
   await ev('document.getElementById("img-btn").click()');
-  await sleep(12000);
+  for (let i = 0; i < 120; i++) {
+    await sleep(150);
+    if (await ev('!document.getElementById("img-btn").disabled')) break;
+  }
+  await sleep(600);
 
   console.log('after export img-note =', JSON.stringify(await ev('document.getElementById("img-note").textContent')));
 
   const files = fs.readdirSync(DL).filter(function (f) { return f.endsWith('.png'); });
   console.log('downloaded png count =', files.length);
+  const R = require('../sky-render.js');
+  const song = require('../sky-core.js').readSky(reference)[0];
+  const pages = R.plan(song, { maxRows: 8, scale: 2 }).pageCount;
+  if (files.length !== pages) {
+    console.error('FAIL: expected ' + pages + ' png files');
+    process.exitCode = 1;
+  }
   if (files.length) {
     console.log('first few:', files.slice(0, 3).join(', '));
     const sizes = files.map(function (f) { return fs.statSync(path.join(DL, f)).size; });
@@ -115,8 +139,9 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   }
 
   console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');
+  if (errs.length) process.exitCode = 1;
   ws.close();
   proc.kill();
   await sleep(400);
-  process.exit(0);
+  process.exit(process.exitCode || 0);
 })().catch(function (e) { console.error('FAILED:', e && e.message); process.exit(1); });

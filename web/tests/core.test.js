@@ -427,6 +427,77 @@ for (const file of FIXTURE_FILES) {
 
 // ---------------------------------------------------------------------------
 // 额外单测（不依赖夹具）
+
+function fromPitches(pitches, opts = {}, starts, tempos = [[0, 500000]]) {
+  const notes = pitches.map((pitch, i) => ({
+    pitch, start: starts ? starts[i] : i * 480, dur: 120, vel: 100, ch: 0, track: 0
+  }));
+  return core().midiToSky({ notes, ppq: 480, tempos, drums: 0 }, { transpose: 'none', ...opts });
+}
+
+test('长曲等分音符不吞拍、不插入空拍', () => {
+  const seq = Array.from({ length: 450 }, (_, i) => 60 + 2 * (i % 2));
+  for (const bpm of [113, 117, 137, 233]) {
+    const { notes, info } = fromPitches(seq, { maxPoly: 1 }, seq.map((_, i) => i * 120),
+                                       [[0, Math.round(60000000 / bpm)]]);
+    assert.equal(notes.length, seq.length);
+    assert.ok(info.gridOk);
+    const step = Math.round(60000 / bpm / 4);
+    notes.forEach((n, i) => assert.equal(n.time, i * step));
+  }
+});
+
+test('变速严格比较输入时间，强制速度仅在指定时生效', () => {
+  const tempos = [[0, 500000], [960, 750000]];
+  const times = opts => fromPitches([60, 62, 64, 65, 67, 69], opts, null, tempos).notes.map(n => n.time);
+  assert.deepEqual(times({}), [0, 500, 1000, 1750, 2500, 3250]);
+  assert.deepEqual(times({ bpm: 120 }), [0, 500, 1000, 1500, 2000, 2500]);
+  assert.ok(core().gridCompatible([250, 750, 1250], 120));
+  assert.ok(!core().gridCompatible([250, 750, 1250], 240));
+});
+
+test('关闭网格精确到毫秒，保留起音并报告 1ms 网格风险', () => {
+  const r = fromPitches([60, 62, 64], { grid: 0 }, [0, 10, 20]);
+  assert.deepEqual(r.notes.map(n => n.time), [0, 10, 21]);
+  assert.equal(r.info.gridOk, false);
+});
+
+test('同键先合并，超限的主旋律计入丢弃数', () => {
+  const r = fromPitches([48, 60, 64, 67], { maxPoly: 3 }, [0, 0, 0, 0]);
+  assert.deepEqual(r.notes.map(n => n.key), [0, 2, 4]);
+  assert.equal(r.info.stat.merged, 1);
+  assert.equal(r.info.stat.dropped, 0);
+  assert.equal(fromPitches([60, 62], { maxPoly: 1 }, [0, 10]).info.stat.dropped, 1);
+  assert.equal(fromPitches([60, 73], {}, [0, 0]).info.playability, 0);
+});
+
+test('按实际音阶移调，吸附方向随旋律而变且复用同一个音级', () => {
+  const keys = core().buildKeys();
+  assert.equal(fromPitches([60], { root: 57, transpose: 'auto' }).info.stat.exact, 1);
+  assert.equal(core().pickSnapDirections([60, 61, 60], keys)[1], true);
+  assert.equal(core().pickSnapDirections([62, 61, 62], keys)[1], false);
+  const seq = [54, 61, 78, 61];
+  const r = fromPitches(seq);
+  assert.deepEqual(r.notes.map(n => n.srcPitch), seq);
+  assert.equal(keys[r.notes[1].key] % 12, keys[r.notes[3].key] % 12);
+});
+
+test('虚音不重复、不会挤占普通键、名额不足不补单个键', () => {
+  const r = fromPitches([61, 71], { virtualNotes: true }, [0, 0]);
+  assert.deepEqual(r.notes.map(n => n.key), [0, 6, 14]);
+  assert.equal(fromPitches([61], { virtualNotes: true, maxPoly: 2 }).notes.length, 1);
+});
+
+test('反向转换保留小数 BPM 并生成精确 MIDI tempo', () => {
+  const bpm = 60000 / 141;
+  const bytes = core().utf16le(JSON.stringify([{ bpm, songNotes: [{ time: 141, key: '1Key0' }] }]));
+  const songs = core().readSky(bytes);
+  assert.equal(songs[0].bpm, bpm);
+  const midi = core().readMidi(core().skyToMidi(songs));
+  assert.deepEqual(midi.tempos, [[0, 141000]]);
+  assert.equal(midi.notes[0].start, 480);
+});
+
 // ---------------------------------------------------------------------------
 
 /**

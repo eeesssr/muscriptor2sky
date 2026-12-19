@@ -69,10 +69,9 @@ def _n(time_ms, key_idx, layer=1):
 def test_grid_uses_integer_ms_gcd():
     """最小格取时间戳 gcd，不能走 60000/bpm 的浮点换算。
 
-    319.1489361702128 bpm 的 60000/bpm 是 188.0877...，若用浮点算，
-    累积后会算出 7 个 tick 的偏差；直接对毫秒取 gcd 才能得到 188。
+    即使元数据只保留了近似 BPM，已有的整数时间差也应优先用于布局。
     """
-    bpm = 319.1489361702128
+    bpm = 319.0
     unit = 188
     notes = [_n(i * unit, i % KEY_COUNT) for i in range(40)]
     g = build_grid(_song(notes, bpm=bpm))
@@ -216,6 +215,7 @@ def test_render_page_height_is_per_page_not_whole_song():
     assert len(one_row) > 1
     # 每张只画 1 行，图必须明显矮于一次画 20 行的那张
     assert one_row[0].size[1] < many[0].size[1]
+    assert many[-1].height < many[0].height
 
 
 def test_render_keeps_all_columns():
@@ -329,8 +329,10 @@ def test_render_grid_roundtrip_from_real_file(tmp_path):
     songs = read_sky(sample)
     assert songs, "示例谱面应能读出一首曲子"
     g = build_grid(songs[0])
-    # 示例谱面 1 拍 = 188ms，且最小间隔就是一拍
-    assert g.cell_ms == 188.0
+    # 变速谱的 25 ms 时间单位只用于播放。排版按常见起音间隔压缩空列。
+    assert g.cell_ms == 150.0
+    assert len(g.columns) == len({t for t, _, _ in songs[0]["notes"]})
+    assert g.total_cols < 2000
     assert g.cells_per_beat == 1
     imgs = render_song(songs[0], RenderOptions(max_rows=4, scale=1.0))
     assert len(imgs) >= 1

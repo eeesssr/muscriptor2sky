@@ -11,28 +11,28 @@
         "name": "flower-dance",
         "fileName": "flower-dance.mid"
       },
-      "sha256": "f7f32a28373749dbdfbc2ab586339d29639d17d9afa9509a1ae0c9e5bd6402f2",
-      "size": 134534,
+      "sha256": "58b919ebd31a1378010beadc044cd39bf76b78856e2d1330c3f7aafb51b56360",
+      "size": 134458,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -67,35 +67,35 @@
         "fileName": "flower-dance.mid",
         "grid": 0
       },
-      "sha256": "f7f32a28373749dbdfbc2ab586339d29639d17d9afa9509a1ae0c9e5bd6402f2",
-      "size": 134534,
+      "sha256": "119ea64f6a8e92a6787123a278fc9fc4e09ce9b7a2fcf446f7f6f74ff5878be0",
+      "size": 134480,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 80.47965876624683,
+        "unitMs": 1,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
           "rate": 100.0
         },
         "pitchLevel": 0,
-        "gridOk": true
+        "gridOk": false
       },
       "name": "grid-0",
       "checks": [
@@ -110,28 +110,28 @@
         "fileName": "flower-dance.mid",
         "grid": 0.125
       },
-      "sha256": "f7f32a28373749dbdfbc2ab586339d29639d17d9afa9509a1ae0c9e5bd6402f2",
-      "size": 134534,
+      "sha256": "58b919ebd31a1378010beadc044cd39bf76b78856e2d1330c3f7aafb51b56360",
+      "size": 134458,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -153,28 +153,28 @@
         "fileName": "flower-dance.mid",
         "transpose": "none"
       },
-      "sha256": "bd7a1795f92b47b23f4c06ce76e7f9f373abd091dfe488e1e34dd132cecf6e48",
-      "size": 134792,
+      "sha256": "b1ecd6fd363716f8799b390fb15e8968271a92f78b42f2f395658d40d9cd48ae",
+      "size": 133330,
       "info": {
         "transpose": 0,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 279,
-          "octave": 271,
-          "snapped": 1696,
-          "merged": 338,
+          "exact": 286,
+          "octave": 266,
+          "snapped": 1670,
+          "merged": 362,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2246,
-        "playability": 34.365325077399376,
+        "noteCount": 2222,
+        "playability": 25.494672754946727,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -201,28 +201,28 @@
         "fileName": "flower-dance.mid",
         "pitchLevel": 3
       },
-      "sha256": "1443904bba5cebd5d09f77af52f25f2d6405d01f51a5868fb018cacef526865f",
-      "size": 134534,
+      "sha256": "66af5f11db70314e533e81eaebce1326df6e577bde489d9725aafe0f574565bd",
+      "size": 134458,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -244,28 +244,28 @@
         "fileName": "flower-dance.mid",
         "encoding": "utf-8"
       },
-      "sha256": "db8bc3957a93d14843745f729b027258f1e387360c044c1335953289eb648d5e",
-      "size": 67266,
+      "sha256": "7f07dd28ec2f17a7b25b9042cde357a7c3d3074c3b92c02329beb4b10b30c931",
+      "size": 67228,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -287,28 +287,28 @@
         "fileName": "flower-dance.mid",
         "maxPoly": 2
       },
-      "sha256": "d8b9f6fff8d2a86e36963d328a1d9b16f3e340739d9e8a0ecfd519027f5ada74",
-      "size": 115494,
+      "sha256": "fd3fa276a8994fc12765c1b83621e5adbe37b4c9a060edbce15365fb05fca9f8",
+      "size": 116318,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1163,
-          "octave": 725,
+          "exact": 1171,
+          "octave": 731,
           "snapped": 38,
-          "merged": 34,
-          "dropped": 624
+          "merged": 342,
+          "dropped": 302
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 1926,
-        "playability": 98.52941176470588,
+        "noteCount": 1940,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -339,29 +339,29 @@
         "fileName": "flower-dance.mid",
         "virtualNotes": true
       },
-      "sha256": "cfb559940a06cee4592cbc34c02c05cfb8146c23bea4c72272942a16e830e444",
-      "size": 137302,
+      "sha256": "6f51149d5bead30d70ff96c9bd06eef30717904e062bdfb5daf16a3a2c8a64a5",
+      "size": 136748,
       "info": {
         "transpose": 1,
-        "bpm": 425.531914893617,
-        "unitMs": 141,
+        "bpm": 2400.0,
+        "unitMs": 25,
         "timeUnitBeats": 1.0,
         "range": [
           60,
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0,
-          "virtual": 27
+          "virtual": 23
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2289,
-        "playability": 98.10371517027863,
+        "noteCount": 2280,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -385,8 +385,8 @@
         "fileName": "flower-dance.mid",
         "bpm": 200
       },
-      "sha256": "dc68b602110816aebcd9786e687cb70736f3ffec994a4c8f54a1d6f3a65d462b",
-      "size": 132242,
+      "sha256": "028e841bf87817b36d4876bebf639c4a2bc820d1ab36b0a2b0bf0cd25a143b14",
+      "size": 132186,
       "info": {
         "transpose": 1,
         "bpm": 800.0,
@@ -397,16 +397,16 @@
           84
         ],
         "stat": {
-          "exact": 1342,
-          "octave": 852,
-          "snapped": 49,
-          "merged": 341,
+          "exact": 1348,
+          "octave": 846,
+          "snapped": 48,
+          "merged": 342,
           "dropped": 0
         },
         "drums": 945,
         "src": 2584,
-        "noteCount": 2243,
-        "playability": 98.10371517027863,
+        "noteCount": 2242,
+        "playability": 97.71689497716895,
         "melody": {
           "total": 1314,
           "kept": 1314,
@@ -420,6 +420,135 @@
         {
           "kind": "bpm",
           "equals": 800.0
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "flower-dance",
+        "fileName": "flower-dance.mid",
+        "maxPoly": 3
+      },
+      "sha256": "7ea4c7b8831b2cff5cdf08e32d73339d392b2bc20a30cbb863ea082ff90ba3ac",
+      "size": 128052,
+      "info": {
+        "transpose": 1,
+        "bpm": 2400.0,
+        "unitMs": 25,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 1270,
+          "octave": 821,
+          "snapped": 45,
+          "merged": 342,
+          "dropped": 106
+        },
+        "drums": 945,
+        "src": 2584,
+        "noteCount": 2136,
+        "playability": 97.71689497716895,
+        "melody": {
+          "total": 1314,
+          "kept": 1314,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "max-poly-3",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "flower-dance",
+        "fileName": "flower-dance.mid",
+        "maxPoly": 4
+      },
+      "sha256": "becda8eb248aa4d9db89c46589df4f4500aa4af708b0853b2e098ccc2b2711e5",
+      "size": 132762,
+      "info": {
+        "transpose": 1,
+        "bpm": 2400.0,
+        "unitMs": 25,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 1328,
+          "octave": 838,
+          "snapped": 48,
+          "merged": 342,
+          "dropped": 28
+        },
+        "drums": 945,
+        "src": 2584,
+        "noteCount": 2214,
+        "playability": 97.71689497716895,
+        "melody": {
+          "total": 1314,
+          "kept": 1314,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "max-poly-4",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
+    },
+    {
+      "opts": {
+        "name": "flower-dance",
+        "fileName": "flower-dance.mid",
+        "grid": 0.3333333333333333
+      },
+      "sha256": "a9f444daca368ab0e39376a68c27c3b6be3158b12d86bba65203b29c10177c4e",
+      "size": 132316,
+      "info": {
+        "transpose": 1,
+        "bpm": 2400.0,
+        "unitMs": 25,
+        "timeUnitBeats": 1.0,
+        "range": [
+          60,
+          84
+        ],
+        "stat": {
+          "exact": 1333,
+          "octave": 825,
+          "snapped": 48,
+          "merged": 378,
+          "dropped": 0
+        },
+        "drums": 945,
+        "src": 2584,
+        "noteCount": 2206,
+        "playability": 97.71689497716895,
+        "melody": {
+          "total": 1314,
+          "kept": 1304,
+          "rate": 99.23896499238965
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "grid-triplet",
+      "checks": [
+        {
+          "kind": "keys-in-range"
         }
       ]
     }

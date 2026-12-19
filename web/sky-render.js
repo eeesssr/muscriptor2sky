@@ -9,7 +9,7 @@
  * 同样的输入应该得到同样尺寸、同样排布的图。
  *
  * 为什么要单独一个文件：
- *   sky-core.js 是 core.py 的 1:1 移植，被 109 个夹具逐字节校验，
+ *   sky-core.js 是 core.py 的 1:1 移植，由跨语言夹具逐字节校验，
  *   不该混进任何跟「画图」有关的东西。这里只负责呈现。
  *
  * 设计约束：
@@ -111,9 +111,7 @@
   /**
    * 把 songNotes 摊到时间网格上。
    *
-   * 最小格直接取所有时间戳间隔的整数 gcd，不经过 60000/bpm 的浮点换算 ——
-   * 后者对 bpm=319.1489361702128 这类值会引入累积误差，导致网格错位。
-   * （60000/bpm 理论上是 188.0877...，但谱面里一拍就是 188ms。）
+   * 使用时间戳间隔的整数 gcd，分辨率远细于典型间隔时压缩空列。
    */
   function buildGrid(song) {
     var notes = (song && song.notes) || [];
@@ -141,9 +139,17 @@
     var cellMs = diffs.length ? gcdList(diffs) : 0;
     if (!(cellMs > 0)) cellMs = beatMs;
 
-    // 格细到超过 1/16 拍就没有排版意义了
-    var floorMs = beatMs / MAX_SUBDIVISION;
-    if (cellMs < floorMs) cellMs = floorMs;
+    // 变速谱只在图片中压缩过密的空列，始终保留每个独立起音。
+    if (diffs.length && cellMs < 50) {
+      var typical = diffs.sort(function (a, b) { return a - b; })[Math.floor((diffs.length - 1) / 2)];
+      if (typical >= 4 * cellMs) cellMs = Math.min(typical, 250);
+    }
+    cellMs = Math.max(cellMs, beatMs / MAX_SUBDIVISION);
+    var positions = new Map(), last = -1;
+    uniq.forEach(function (t) {
+      last = Math.max(last + 1, pyRound((t - t0) / cellMs));
+      positions.set(t, last);
+    });
 
     var cellsPerBeat = Math.max(1, pyRound(beatMs / cellMs));
 
@@ -152,7 +158,7 @@
     for (var k = 0; k < notes.length; k++) {
       var nt = Math.trunc(notes[k][0]);
       var idx = notes[k][2];
-      var col = pyRound((nt - t0) / cellMs);
+      var col = positions.get(nt);
       if (!columns[col]) columns[col] = [];
       if (columns[col].indexOf(idx) < 0) columns[col].push(idx);
       if (col > maxCol) maxCol = col;
@@ -305,28 +311,18 @@
       }
     }
 
-    // 只统计本页的行 —— 曾经把全曲行高都加进去，导致拆页后每张都整首那么高
-    var pageBodyH = [];
+    // 每页单独确定高度，保留 plan.height 表示所有页中的最大值。
+    var pageInfo = [], height = 0;
+    var footH = pages > 1 ? 18.0 * s : 0;
     for (var pg = 0; pg < pages; pg++) {
       var start = pg * rowsPerPage;
       var stop = Math.min(start + rowsPerPage, totalRows);
-      var hs = rowHeights.slice(start, stop);
-      var sum = 0;
-      for (var q = 0; q < hs.length; q++) sum += hs[q];
-      pageBodyH.push(sum + hs.length * m.rowGap);
-    }
-    var bodyH = pageBodyH.length ? Math.max.apply(null, pageBodyH) : 0;
-
-    var footH = pages > 1 ? 18.0 * s : 0;
-    var height = Math.ceil(margin * 2 + headH + bodyH + footH);
-
-    var pageInfo = [];
-    for (var p = 0; p < pages; p++) {
-      pageInfo.push({
-        index: p,
-        startRow: p * rowsPerPage,
-        stopRow: Math.min((p + 1) * rowsPerPage, totalRows)
-      });
+      var bodyH = 0;
+      for (var q = start; q < stop; q++) bodyH += rowHeights[q];
+      bodyH += (stop - start) * m.rowGap;
+      var pageHeight = Math.max(1, Math.ceil(margin * 2 + headH + bodyH + footH));
+      height = Math.max(height, pageHeight);
+      pageInfo.push({ index: pg, startRow: start, stopRow: stop, height: pageHeight });
     }
 
     return {
@@ -420,11 +416,11 @@
     var colors = opts.light ? LIGHT : DARK;
 
     canvas.width = P.width;
-    canvas.height = P.height;
+    canvas.height = P.pages[pageIndex].height;
     var ctx = canvas.getContext('2d');
 
     ctx.fillStyle = colors.bg;
-    ctx.fillRect(0, 0, P.width, P.height);
+    ctx.fillRect(0, 0, P.width, canvas.height);
 
     var y = P.margin;
 
@@ -445,10 +441,11 @@
       var bpm = Number(song.bpm);
       if (!isFinite(bpm) || bpm <= 0) bpm = 300;
       var bits = [
-        'BPM ' + fmtNum(bpm),
+        '谱面 BPM ' + fmtNum(bpm),
         ((song.notes || []).length) + ' 音',
         fmtDuration(grid.durationMs)
       ];
+      if (grid.cellMs > 60000 / bpm + 1e-6) bits.push('约 ' + fmtNum(grid.cellMs) + ' ms/格');
       var pl = Math.trunc(song.pitchLevel || 0);
       bits.push(pl === 0 ? 'C 调' : 'pitchLevel ' + pl);
 
@@ -514,7 +511,7 @@
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = colors.dim;
       ctx.fillText((pageIndex + 1) + ' / ' + P.pageCount,
-                   P.width / 2, P.height - P.margin - 5.0 * s);
+                   P.width / 2, canvas.height - P.margin - 5.0 * s);
     }
   }
 
@@ -569,7 +566,7 @@
   }
 
   return {
-    VERSION: '1.0.0_web',
+    VERSION: '1.7.0_web',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,
@@ -581,6 +578,7 @@
     metrics: metrics,
     normalizeOpts: normalizeOpts,
     defaultColsPerRow: defaultColsPerRow,
+    drawPage: drawPage,
     renderSong: renderSong,
     renderSongs: renderSongs,
     toBlob: toBlob,

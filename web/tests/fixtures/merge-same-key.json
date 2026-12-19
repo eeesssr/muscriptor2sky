@@ -166,7 +166,7 @@
         "drums": 0,
         "src": 12,
         "noteCount": 8,
-        "playability": 91.66666666666666,
+        "playability": 100.0,
         "melody": {
           "total": 5,
           "kept": 5,
@@ -295,8 +295,8 @@
           "exact": 8,
           "octave": 1,
           "snapped": 0,
-          "merged": 1,
-          "dropped": 2
+          "merged": 3,
+          "dropped": 0
         },
         "drums": 0,
         "src": 12,

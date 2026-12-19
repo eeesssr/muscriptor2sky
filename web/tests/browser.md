@@ -18,6 +18,7 @@ Node 22+ 内置了 `WebSocket` 和 `fetch`，够用了。
 
 ```bash
 node web/tests/browser-check.js
+node web/tests/e2e-check.js
 ```
 
 脚本会：
@@ -32,12 +33,14 @@ node web/tests/browser-check.js
 预期输出：
 
 ```
-loaded: {"core":"object","render":"object","coreVer":"1.6.0_web","renderVer":"1.0.0_web"}
-converted: {"notes":2245,"name":"test.txt"}
+loaded: {"core":"object","render":"object","coreVer":"1.7.0_web","renderVer":"1.7.0_web"}
+converted: {"notes":2242,"name":"test.txt"}
 render keys: {"pages":14,"sizes":["2012x916","2012x916","2012x916"]}
-render numbers: {"pages":7,"first":"2436x1435"}
-toBlob: {"size":64233,"type":"image/png"}
+render numbers: {"pages":7,"first":"2436x1057"}
+toBlob: {"size":...,"type":"image/png"}
 ```
+
+PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。
 
 尺寸要和 `sky2png --scale 2 --max-rows 8` 的输出对得上，否则说明
 JS 移植和 Python 版跑偏了。

@@ -8,12 +8,12 @@ import argparse
 import os
 import sys
 
+from . import __version__
 from .core import (
     NOTE_NAMES,
     midi_to_sky,
     preview,
     read_midi,
-    read_sky,
     sky_to_midi,
     skyr_parse,
     write_sky,
@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="把 MIDI 转换成光遇（Sky）15 键琴谱 txt（兼容 SkyStudio）",
         epilog="示例: muscriptor2sky song.mid -n 曲名 -a 作者 --verify",
     )
+    ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
     ap.add_argument("input", help="输入 .mid/.midi；或反向模式下的光遇琴谱 .txt")
     ap.add_argument("-o", "--out", default=None, help="输出路径（默认同名换扩展名）")
     ap.add_argument("-n", "--name", default=None, help="曲名（写入 name 字段）")
@@ -35,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--transcribed", default=None,
         help="transcribedBy 字段（谁把音频转成的 MIDI）。默认留空，不预设工具名。",
     )
-    ap.add_argument("--bpm", type=float, default=None, help="bpm 字段（默认取 MIDI 速度）")
+    ap.add_argument("--bpm", type=float, default=None, help="强制按指定恒速换算时间，默认保留 MIDI 的变速")
     ap.add_argument("--bits-per-page", type=int, default=16, help="bitsPerPage 字段，默认 16")
     ap.add_argument(
         "--pitch-level", type=int, default=0,
@@ -51,10 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--root", type=int, default=60, help="最低键 MIDI 音高，默认 60=C4")
     ap.add_argument(
-        "--transpose", default="auto",
+        "--transpose", default="auto", choices=("auto", "none"),
         help="auto 自动移调到 C 大调 | none 保持原调（默认 auto）",
     )
-    ap.add_argument("--grid", type=float, default=0.25, help="量化网格（拍），0 关闭，默认 0.25")
+    ap.add_argument("--grid", type=float, default=0.25, help="量化网格（拍），0 保留原始毫秒时间，默认 0.25")
     ap.add_argument("--max-poly", type=int, default=0, help="同时发音上限，0=不限，默认 0")
     ap.add_argument("--verify", action="store_true", help="按 SkyStudio 谱面规范回读自检")
     ap.add_argument("--ppq", type=int, default=480, help="反向模式 MIDI 的 ppq，默认 480")
@@ -76,6 +77,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        return _convert(args)
+    except (ValueError, OSError) as e:
+        print("错误: %s" % e, file=sys.stderr)
+        return 1
+
+
+def _convert(args) -> int:
     ext = os.path.splitext(args.input)[1].lower()
 
     # ---------------- 反向：琴谱 -> MIDI
@@ -89,15 +98,7 @@ def main(argv=None) -> int:
         return 0
 
     # ---------------- 正向：MIDI -> 琴谱
-    try:
-        m = read_midi(args.input)
-    except FileNotFoundError:
-        print("错误: 找不到文件 %s" % args.input, file=sys.stderr)
-        return 1
-    except ValueError as e:
-        print("错误: %s" % e, file=sys.stderr)
-        return 1
-
+    m = read_midi(args.input)
     notes, info = midi_to_sky(m, args)
     if not notes:
         print("没有可输出的音符: %s" % info.get("error", ""), file=sys.stderr)
@@ -112,12 +113,14 @@ def main(argv=None) -> int:
     lo, hi = info["range"]
     print("输入: %s" % os.path.basename(args.input))
     print(
-        "音域: 15 键 C 大调 %s(%d) ~ %s(%d)"
+        "音域: 15 键 %s(%d) ~ %s(%d)"
         % (NOTE_NAMES[lo % 12], lo, NOTE_NAMES[hi % 12], hi)
     )
+    if args.bpm:
+        print("指定恒速: %g BPM" % args.bpm)
     print(
-        "移调: %+d 半音   bpm: %s   源音符: %d   鼓(丢弃): %d"
-        % (info["transpose"], int(args.bpm or info["bpm"]), info["src"], info["drums"])
+        "移调: %+d 半音   谱面 BPM: %.6g   源音符: %d   鼓(丢弃): %d"
+        % (info["transpose"], info["bpm"], info["src"], info["drums"])
     )
     print(
         "映射: 精确 %d / 八度折叠 %d / 半音吸附 %d / 同键合并 %d / 超复音丢弃 %d"
@@ -144,16 +147,10 @@ def main(argv=None) -> int:
             "[主旋律] %d/%d 保留（%.1f%%）"
             % (md["kept"], md["total"], md["rate"])
         )
-    tu = info.get("time_unit_beats", 1.0) or 1.0
-    unit_txt = "1" if abs(tu - 1.0) < 1e-9 else "1/%d" % round(1 / tu)
-    print(
-        "时间网格: 单位 %s 拍 = %d ms  %s"
-        % (
-            unit_txt,
-            info.get("unit_ms", 0),
-            "[SkyStudio 兼容]" if info.get("grid_ok") else "[警告] 可能不被 SkyStudio 接受",
-        )
-    )
+    if info["grid_ok"]:
+        print("时间网格: 谱面每格 %d ms  [间隔校验通过]" % info["unit_ms"])
+    else:
+        print("时间网格: [警告] 间隔公约数 %d ms，SkyStudio 可能无法正确播放" % info["unit_ms"])
 
     # 简谱预览默认不打印：转琴谱就只交琴谱，要看得显式加 --preview
     if getattr(args, "preview", False):
@@ -200,7 +197,8 @@ def main(argv=None) -> int:
         if not info.get("grid_ok", True):
             print("[格式自检] [警告] 时间网格不是音乐单位，SkyStudio 可能拒绝导入")
             print("[格式自检] 建议：加 --grid 0.25 重试，或用 --bpm 指定更规整的速度")
-        print("[格式自检] 通过，可直接被 APP 播放")
+        else:
+            print("[格式自检] 格式与时间网格检查通过")
     return 0
 
 

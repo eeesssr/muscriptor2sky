@@ -55,8 +55,8 @@ test('pyRound 是 half-to-even，和 Python round() 一致', () => {
 });
 
 test('最小格取时间戳整数 gcd，不走 60000/bpm 浮点', () => {
-  // bpm=319.1489361702128 时 60000/bpm = 188.0877...，但谱面里一拍就是 188ms
-  const bpm = 319.1489361702128;
+  // 元数据可能是近似值，优先使用已有的整数时间差。
+  const bpm = 319;
   const g = R.buildGrid(song(series(40, 188), bpm));
   assert.strictEqual(g.cellMs, 188);
   assert.strictEqual(g.cellsPerBeat, 1);
@@ -95,6 +95,13 @@ test('时长按首尾差算', () => {
 test('病态细分被收紧到 1/16 拍', () => {
   const g = R.buildGrid(song(series(20, 7), 120));   // 一拍 500ms，1/16 = 31.25ms
   assert.ok(g.cellMs >= 500 / 16);
+});
+
+test('细网格压缩空列，不能合并不同时间的音', () => {
+  const g = R.buildGrid(song([n(0, 0), n(150, 1), n(175, 2), n(325, 3), n(475, 4)], 2400));
+  assert.equal(g.cellMs, 150);
+  assert.equal(g.totalCols, 5);
+  assert.equal(Object.keys(g.columns).length, 5);
 });
 
 // ------------------------------------------------------------ 版式
@@ -140,6 +147,8 @@ test('每页高度只按本页行算，不是整首', () => {
   const one = R.plan(s, { maxRows: 1, scale: 1 });
   const many = R.plan(s, { maxRows: 20, scale: 1 });
   assert.ok(one.pageCount > 1);
+  assert.ok(many.pages[many.pageCount - 1].height < many.height);
+  assert.equal(many.pages[0].height, many.height);
   assert.ok(one.height < many.height, '每页 1 行应比每页 20 行矮');
 });
 

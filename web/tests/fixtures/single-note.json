@@ -400,6 +400,49 @@
           "kind": "keys-in-range"
         }
       ]
+    },
+    {
+      "opts": {
+        "name": "single-note",
+        "fileName": "single-note.mid",
+        "root": 57
+      },
+      "sha256": "f55a2c6e9c4955be7076a55e0715c806c0f430fb50c82870459f42b5132cbd8e",
+      "size": 418,
+      "info": {
+        "transpose": -1,
+        "bpm": 120.0,
+        "unitMs": 500,
+        "timeUnitBeats": 1.0,
+        "range": [
+          57,
+          81
+        ],
+        "stat": {
+          "exact": 1,
+          "octave": 0,
+          "snapped": 0,
+          "merged": 0,
+          "dropped": 0
+        },
+        "drums": 0,
+        "src": 1,
+        "noteCount": 1,
+        "playability": 100.0,
+        "melody": {
+          "total": 1,
+          "kept": 1,
+          "rate": 100.0
+        },
+        "pitchLevel": 0,
+        "gridOk": true
+      },
+      "name": "root-57",
+      "checks": [
+        {
+          "kind": "keys-in-range"
+        }
+      ]
     }
   ]
 }

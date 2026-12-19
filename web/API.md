@@ -46,13 +46,13 @@ UMD 尾巴：
 | `readMidi` | `(bytes: Uint8Array) -> Midi` | 解析标准 MIDI |
 | `midiToSky` | `(midi: Midi, opts: Opts) -> {notes: SkyNote[], info: Info}` | 核心转换 |
 | `writeSky` | `(notes, opts, info) -> {bytes: Uint8Array, text: string}` | 生成 SkyStudio 谱面字节 |
-| `convert` | `(bytes: Uint8Array, opts: Opts) -> {bytes, text, info, fileName}` | 一步到位（UI 主要用这个） |
+| `convert` | `(bytes: Uint8Array, opts: Opts) -> {bytes, text, notes, info, fileName}` | 一步到位（UI 主要用这个） |
 | `readSky` | `(bytes: Uint8Array) -> Song[]` | 读琴谱（反向） |
 | `skyToMidi` | `(songs: Song[], opts: Opts) -> Uint8Array` | 琴谱 -> MIDI（反向） |
 | `skyrParse` | `(bytes: Uint8Array) -> Verify` | 格式自检 |
 | `preview` | `(notes: SkyNote[]) -> string` | 简谱预览文本 |
 | `DEFAULTS` | `Opts` | 默认参数（见下） |
-| `VERSION` | `string` | 网页版独立编号，形如 `1.6.1_web`（**不等于**主仓库版本） |
+| `VERSION` | `string` | 网页版独立编号，形如 `1.7.0_web`（**不等于**主仓库版本） |
 
 所有错误一律 `throw new Error('中文说明')`，UI 直接展示 `e.message`。
 
@@ -76,6 +76,14 @@ UMD 尾巴：
 | `ppq` | int | 480 | `--ppq` |
 | `noteLen` | number | 0.25 | `--note-len` |
 | `fileName` | string 或 null | null | `-o`（仅用于生成默认输出名） |
+
+### 1.7.0_web 转换约定
+
+- `root` 为 0–103 的整数。移调按该根音的大调键表评分，`pitchLevel` 只写入谱面元数据。
+- `bpm: null` 跟随变速，正数覆盖为恒速。`grid: 0` 保留原始起音到整数毫秒。输出 `info.bpm` 表示谱面刻度，可与源速度不同。
+- `gridOk` 检查不同起音的间隔公约数是否至少为 2 ms 且等于 `60000 / bpm`，首音留白单独处理。单一时刻按所选格长校验。
+- 同时刻同键先合并再裁剪，`maxPoly` 为 0 时不限。虚音只在剩余名额足够时整组补齐。
+- `srcPitch` 保存合并后胜出音符的原始 MIDI 音高，额外虚音为 0。`playability` 是裁剪前主旋律移调后无需半音吸附的百分比。
 
 ## 数据结构
 
@@ -105,8 +113,7 @@ Python 给 62，JS 给 63），所以每个 `round` 都要换掉：
       return (f % 2 === 0) ? f : f + 1;   // Math.floor 向下取整，负数也成立
     }
 
-（`round(x, 9)` 这种小数位舍入在 pick_transpose 里只用于比较，
-两边数值差 >= 1/total >= 7.6e-4，远大于 1e-9，直接比浮点即可。）
+旋律选择和八度优化使用整数代价。移调评分在比较时保留 9 位小数，平局优先绝对值更小的移调量。
 
 ### 2. JSON 里浮点要带 .0
 
@@ -153,9 +160,9 @@ Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定�
       "source": "synthetic" 或 "examples/flower-dance/input.mid",
       "midiB64": "...",            // 合成用例直接内嵌，仓库不引入第三方版权 MIDI
       "cases": [
-        { "name": "default", "opts": {}, "sha256": "...", "size": 134846,
-          "info": { "transpose": -12, "bpm": 319.1489361702128,
-                    "noteCount": 2245, "stat": {...}, "melody": {...} } }
+        { "name": "default", "opts": {}, "sha256": "...", "size": 134484,
+          "info": { "transpose": 1, "bpm": 2400.0,
+                    "noteCount": 2242, "stat": {...}, "melody": {...} } }
       ]
     }
 
@@ -180,6 +187,7 @@ Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定�
 |---|---|---|
 | `buildGrid` | `(song) -> Grid` | 摊到时间网格；最小格取时间戳整数 gcd |
 | `plan` | `(song, opts) -> Plan` | 纯计算，算出尺寸与分页，**不碰 canvas** |
+| `drawPage` | `(canvas, song, plan, pageIndex) -> void` | 复用画布绘制一页，编号从 0 开始 |
 | `renderSong` | `(song, opts) -> HTMLCanvasElement[]` | 需要浏览器环境 |
 | `renderSongs` | `(songs, opts) -> HTMLCanvasElement[]` | 多首曲子 |
 | `toBlob` | `(canvas) -> Promise<Blob>` | 转 PNG |
@@ -192,13 +200,11 @@ Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定�
 `drawPage` 需要真实 canvas，只能用浏览器验证。本仓库的做法是启动
 Chrome 的 DevTools 协议跑一遍（见 `web/tests/browser.md`）。
 
-> **时间网格的坑**：最小格必须取**时间戳间隔的整数 gcd**，不能用
-> `60000/bpm`。`bpm=319.1489361702128` 时后者算出 `188.0877...`，
-> 但谱面里一拍就是 `188ms`，浮点累积误差会让整张图错位。
+图片先用整数时间差计算网格。时间单位小于 50 ms 且典型间隔至少为格长的四倍时会压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
 
 ## 版本号约定
 
-网页版有**自己的**版本号，形如 `1.6.1_web`，与主仓库（Python 包）的版本号是两条线：
+网页版有**自己的**版本号，形如 `1.7.0_web`，与主仓库（Python 包）的版本号是两条线：
 
 - 主仓库版本在 `pyproject.toml` / `__init__.py`，代表命令行工具的功能版本；
 - 网页版只是同一套算法的另一个入口，**不算主仓库的功能更新**，所以单独编号；
