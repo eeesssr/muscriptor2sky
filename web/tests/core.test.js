@@ -2,9 +2,9 @@
 /**
  * web/tests/core.test.js
  * ======================
- * sky-core.js 与 muscriptor2sky/core.py 的逐字节一致性验收。
+ * Rust WebAssembly 绑定的逐字节一致性验收。
  *
- * 契约见 web/API.md。夹具由 tools/gen_fixtures.py 用 Python 参考实现生成，
+ * 契约见 web/API.md。夹具由 tools/gen_fixtures.py 通过 PyO3 绑定生成，
  * 是唯一真源 —— 这里只负责复现并比对，不手写任何期望值。
  *
  * 零依赖：只用 Node 内置的 node:test / node:assert / node:fs / node:crypto。
@@ -500,44 +500,8 @@ test('反向转换保留小数 BPM 并生成精确 MIDI tempo', () => {
 
 // ---------------------------------------------------------------------------
 
-/**
- * 取 pyRound。
- *
- * web/API.md 的导出表里没有它（它是内部工具函数），但「半值行为」是
- * 逐字节一致性的根因之一，必须单独验。所以优先用导出的 pyRound；
- * 没导出就从 sky-core.js 源码里把函数体捞出来 —— 两种情况都测同一份逻辑，
- * 绝不会因为「没导出」就把这条测试悄悄跳过。
- */
-function getPyRound() {
-  const S = core();
-  if (typeof S.pyRound === 'function') return S.pyRound;
-
-  const src = fs.readFileSync(CORE_PATH, 'utf8');
-  const m = /function\s+pyRound\s*\(([^)]*)\)\s*\{/.exec(src);
-  assert.ok(m, 'sky-core.js 里既没有导出 pyRound，也找不到 function pyRound(...) 定义；' +
-    '逐字节对齐依赖它，请按 web/API.md「坑 1」实现');
-  // 从函数头开始做花括号配平，抠出完整函数体
-  let i = src.indexOf('{', m.index + m[0].length - 1);
-  let depth = 0;
-  let end = -1;
-  for (let j = i; j < src.length; j++) {
-    const ch = src[j];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) { end = j + 1; break; }
-    }
-  }
-  assert.ok(end > 0, '无法从 sky-core.js 源码里完整抠出 pyRound 的函数体');
-  const body = src.slice(m.index, end);
-  // eslint-disable-next-line no-new-func
-  const fn = new Function('return (' + body + ')')();
-  assert.strictEqual(typeof fn, 'function', '从源码抠出的 pyRound 不是函数');
-  return fn;
-}
-
 test('pyRound: 半值必须四舍六入五成双', () => {
-  const pyRound = getPyRound();
+  const pyRound = core().pyRound;
   // Python round() 是 half-to-even，Math.round() 是 half-up，这里必须不同
   assert.strictEqual(pyRound(0.5), 0, 'pyRound(0.5) 应为 0（half-even）');
   assert.strictEqual(pyRound(1.5), 2, 'pyRound(1.5) 应为 2');
@@ -680,14 +644,42 @@ test('DEFAULTS 必须与 web/API.md 的参数表一致', () => {
   assert.strictEqual(D.author, null);
 });
 
-test('VERSION 是网页版独立编号，且与主仓库版本区分开', () => {
-  const v = core().VERSION;
-  assert.strictEqual(typeof v, 'string', 'sky-core.js 必须导出 VERSION 字符串');
-  // 网页版有自己的编号（形如 1.5.0_web），不是主仓库 Python 包的版本号。
-  // 网页版只是给同一套算法多一个入口，不算主仓库的功能更新。
-  assert.match(v, /^\d+\.\d+\.\d+_web$/, 'VERSION 必须是 x.y.z_web 形式，实际: ' + v);
-  const pyproject = fs.readFileSync(path.join(REPO, 'pyproject.toml'), 'utf8');
-  const m = /^version\s*=\s*"([^"]+)"/m.exec(pyproject);
-  assert.ok(m, '无法从 pyproject.toml 读出 version');
-  assert.notStrictEqual(v, m[1], '网页版版本号不应等于主仓库版本号');
+test('Rust WASM 与 Python 包版本一致', () => {
+  const S = core();
+  assert.equal(S.BACKEND, 'rust-wasm');
+  const project = fs.readFileSync(path.join(REPO, 'pyproject.toml'), 'utf8');
+  assert.equal(S.VERSION, /^version\s*=\s*"([^"]+)"/m.exec(project)[1]);
+});
+
+test('一步转换与分步转换、原有基准逐字节一致', () => {
+  const S = core();
+  for (const file of FIXTURE_FILES) {
+    const fixture = loadFixture(file);
+    const input = b64ToBytes(fixture.midiB64);
+    for (const c of fixture.cases) {
+      if (c.error !== undefined) {
+        assert.throws(() => S.convert(input, c.opts), /没有可用音符/);
+        continue;
+      }
+      const result = S.convert(input, c.opts);
+      assert.equal(sha256(result.bytes), c.sha256, file + ' / ' + c.name);
+      const parts = S.midiToSky(S.readMidi(input), c.opts);
+      assert.deepStrictEqual(result.notes, parts.notes);
+      assert.deepStrictEqual(result.info, parts.info);
+    }
+  }
+});
+
+test('WASM 拒绝非法输入后仍可使用同一个实例', () => {
+  const S = core();
+  const bytes = b64ToBytes(loadFixture('c-major-simple.json').midiB64);
+  assert.throws(() => S.convert(bytes.slice(0, 8)));
+  assert.throws(() => S.convert(bytes, { bpm: NaN }));
+  assert.throws(() => S.convert(bytes, { root: 104 }));
+  assert.throws(() => S.skyrParse(S.utf16le('[{"songNotes":[{"time":0,"key":"1Key15"}]}]')));
+  const res = S.convert(bytes, { encoding: 'utf-8-sig', fileName: '目录/测试.mid', bitsPerPage: 12 });
+  assert.equal(res.fileName, '测试.txt');
+  assert.equal(S.skyrParse(res.bytes).encoding, 'UTF-8(BOM)');
+  assert.equal(S.readSky(res.bytes)[0].bitsPerPage, 12);
+  assert.equal(JSON.parse(res.text)[0].name, '测试');
 });

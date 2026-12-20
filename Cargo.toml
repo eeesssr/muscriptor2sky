@@ -1,0 +1,33 @@
+[package]
+name = "m2sky-bindings"
+version = "2.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Python and WebAssembly bindings for m2sky-core"
+include = [
+    "/bindings/lib.rs", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md",
+    "/pyproject.toml", "/muscriptor2sky/*.py", "/muscriptor2sky/py.typed",
+]
+
+[lib]
+name = "_native"
+path = "bindings/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+m2sky-core = { path = "desktop/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+anyhow = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pyo3 = { version = "0.27", features = ["abi3-py38", "extension-module"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "debuginfo"

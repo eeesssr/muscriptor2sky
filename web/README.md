@@ -2,12 +2,16 @@
 
 > **这个分支是自动生成的，请不要直接在这里修改。**
 > 源码在 [`main`](https://github.com/eeesssr/muscriptor2sky) 分支的 `web/` 目录，
-> 每次 `web/` 有改动，GitHub Actions 会自动把它发布到这里。
+> 每次网页或 Rust 内核有改动，GitHub Actions 会自动把它发布到这里。
 > 在这里提交的任何改动，下次部署都会被覆盖。
 
 在线使用：**https://eeesssr.github.io/muscriptor2sky/**
 
 ---
+
+## 2.0.1 更新日志（2026-12-20）
+
+和桌面版、Python、Skill 共用 Rust 内核。WASM 嵌入 `sky-core.js`，保留双击打开、PWA 离线使用和原有同步 API。首次更新请联网刷新页面，核对页脚版本。
 
 ## 1.7.1_web 更新日志（2026-12-20）
 
@@ -44,7 +48,7 @@
 | 文件 | 说明 |
 |---|---|
 | `index.html` | 页面本体（HTML + CSS + JS 全在一个文件里，无外部依赖） |
-| `sky-core.js` | 转换核心，是 `core.py` 的 1:1 JavaScript 移植 |
+| `sky-core.js` | 由 `tools/build_web.py` 生成，包含 WASM、加载器与 JS 接口 |
 | `sky-render.js` | 图片导出，是 `render.py` 的 JavaScript 移植（Canvas 绘制） |
 | `sw.js` | Service Worker，负责离线缓存 |
 | `manifest.webmanifest` | PWA 清单 |
@@ -57,7 +61,7 @@
 
 这不是靠人工核对保证的，而是靠自动化的交叉校验：
 
-- `tools/gen_fixtures.py` 用 Python 参考实现生成 13 个基准夹具、124 个用例，
+- `tools/gen_fixtures.py` 通过 Python 绑定校验 13 个基准夹具、124 个用例，
   覆盖白键、黑键、音域越界、复音限制、同键合并、变速、无 tempo、
   极密十六分音符、空 MIDI 等分支
 - `web/tests/core.test.js` 用 Node 内置测试器逐字节比对，并独立核对起音时间和键位。
@@ -88,6 +92,7 @@
 ```bash
 git clone https://github.com/eeesssr/muscriptor2sky.git
 cd muscriptor2sky
+python -m pip install -e .
 python -m muscriptor2sky song.mid -n "曲名" -a "作者" --verify
 ```
 

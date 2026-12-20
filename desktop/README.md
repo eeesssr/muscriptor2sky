@@ -32,17 +32,18 @@ Windows x64 单文件版，转换、读写和图片导出均在本机运行。�
 
 ## 构建与回归测试
 
-检出 `desktop-v2.0.1` 标签后，进入 `desktop/`。使用带 MSVC 和 Windows SDK 的 Windows x64 开发环境、Rust stable 和 Cargo，在本目录执行以下命令。保留隐藏目录 `.cargo` 中的静态运行库设置。
+进入当前源码的 `desktop/`。使用带 MSVC 和 Windows SDK 的 Windows x64 开发环境、Rust stable 和 Cargo，在本目录执行以下命令。保留隐藏目录 `.cargo` 中的静态运行库设置。
 
 ```powershell
 cargo build --release --locked
 cargo test -p m2sky-core --release --locked
+python -m pip install -e ..
 python -X utf8 tests/parity.py target/release/m2sky.exe
 ```
 
 生成的 EXE 位于 `target/release/m2sky.exe`。Python 仅用于最后一项对照测试。测试脚本会读取仓库内的 124 组基准，检查正常输出和预期错误，并将反向 MIDI 与 Python 版逐字节比对。
 
-- `core/` 是独立的 Rust 库，提供 MIDI 与琴谱之间的双向转换、编解码和预览。可用 `cargo build -p m2sky-core --target wasm32-unknown-unknown --release --locked` 检查 WebAssembly 编译目标，须事先安装相应的 Rust 目标。网页绑定和 Python 绑定尚未接入。
+- `core/` 是独立的 Rust 库，提供 MIDI 与琴谱之间的双向转换、编解码和预览。可用 `cargo build -p m2sky-core --target wasm32-unknown-unknown --release --locked` 检查 WebAssembly 编译目标，须事先安装相应的 Rust 目标。网页与 Python 通过 `../bindings/` 引用同一个库，构建命令见仓库根目录 README。
 - `app/` 包含 Slint 界面、Windows 文件对话框、CLI 以及基于 GDI 的分页 PNG 导出。图片沿用原版网格逻辑，字体光栅化可能与 Pillow 有差异。
 - `THIRD_PARTY_NOTICES.txt` 随程序内嵌，运行 `m2sky.exe --licenses` 可查看。
 

@@ -275,7 +275,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </header>
 
   <div id="core-warn" class="banner warn" hidden>
-    <strong>核心脚本 sky-core.js 未加载</strong>
+    <strong>Rust 转换内核未加载</strong>
     <span id="core-warn-detail">请确认 sky-core.js 与本页面放在同一目录，然后刷新页面。</span>
   </div>
 
@@ -488,7 +488,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v1.7.1_web</span> · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v2.0.1</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
@@ -625,6 +625,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     var detail = '请确认 sky-core.js 与本页面放在同一目录，然后刷新页面。';
     if (missing && missing.length) detail = '缺少成员：' + missing.join('、') + '。' + detail;
     if (window.__skyCoreLoadFailed) detail = '浏览器没能加载 sky-core.js（文件不存在或被拦截）。' + detail;
+    if (window.__skyCoreError) detail = 'WebAssembly 加载失败。' + window.__skyCoreError;
     els.coreWarnDetail.textContent = detail;
     els.convertBtn.disabled = true;
   }
@@ -800,7 +801,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   function runConvert(core) {
     var opts = buildOpts();
     var res = core.convert(state.bytes, opts);
-    if (!res || !res.bytes) throw new Error('转换没有返回结果，核心脚本可能还没写完。');
+    if (!res || !res.bytes) throw new Error('转换内核没有返回琴谱数据。');
     var outBytes = toBytes(res.bytes);
     if (!outBytes) throw new Error('转换返回的 bytes 不是字节数组，无法生成文件。');
 

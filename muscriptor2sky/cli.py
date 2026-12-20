@@ -11,12 +11,10 @@ import sys
 from . import __version__
 from .core import (
     NOTE_NAMES,
-    midi_to_sky,
+    convert_file,
     preview,
-    read_midi,
     sky_to_midi,
     skyr_parse,
-    write_sky,
 )
 
 
@@ -98,16 +96,10 @@ def _convert(args) -> int:
         return 0
 
     # ---------------- 正向：MIDI -> 琴谱
-    m = read_midi(args.input)
-    notes, info = midi_to_sky(m, args)
-    if not notes:
-        print("没有可输出的音符: %s" % info.get("error", ""), file=sys.stderr)
-        return 1
-
     out = args.out or os.path.splitext(args.input)[0] + ".txt"
     if not out.lower().endswith(".txt"):
         out += ".txt"
-    write_sky(out, notes, args, info)
+    notes, info = convert_file(args.input, out, args)
 
     st = info["stat"]
     lo, hi = info["range"]

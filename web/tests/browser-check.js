@@ -15,7 +15,6 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     '--headless=new', '--disable-gpu',
     '--remote-debugging-port=9333',
     '--user-data-dir=' + userDir,
-    '--allow-file-access-from-files',
     'about:blank'
   ], { stdio: 'ignore' });
 

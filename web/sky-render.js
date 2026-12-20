@@ -655,7 +655,7 @@
   }
 
   return {
-    VERSION: '1.7.1_web',
+    VERSION: '2.0.1',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

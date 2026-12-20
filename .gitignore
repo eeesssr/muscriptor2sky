@@ -38,3 +38,7 @@ out.txt
 *.swp
 .DS_Store
 Thumbs.db
+
+/target/
+*.pyd
+*.pdb

@@ -2,6 +2,8 @@
 
 from .core import (
     BEAT_SUBDIVISION,
+    CORE_VERSION,
+    convert_file,
     DEGREE_NAMES,
     MAJOR_STEPS,
     NOTE_NAMES,
@@ -23,10 +25,10 @@ from .core import (
     write_sky,
 )
 
-__version__ = "1.7.1"
+__version__ = CORE_VERSION
 
 # render 子模块依赖 Pillow（可选）。这里不 eager import：
-#   1. 核心转换保持零依赖，没装 Pillow 也能 import 本包；
+#   1. Rust 扩展独立工作，没装 Pillow 也能 import 本包；
 #   2. 否则 `python -m muscriptor2sky.render` 会报 sys.modules 警告。
 _RENDER_API = ("RenderOptions", "build_grid", "render_song", "save_sheet")
 
@@ -45,6 +47,8 @@ def __dir__():
 
 __all__ = [
     "BEAT_SUBDIVISION",
+    "CORE_VERSION",
+    "convert_file",
     "DEGREE_NAMES",
     "MAJOR_STEPS",
     "NOTE_NAMES",

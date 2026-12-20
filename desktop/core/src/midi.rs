@@ -2,18 +2,28 @@ use super::{Song, keys, round};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::{BTreeMap, VecDeque};
 
-#[derive(Debug)]
-pub(crate) struct Note {
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Note {
     pub start: i64,
     pub dur: i64,
     pub pitch: i32,
     pub vel: i64,
+    #[serde(default)]
     pub track: u16,
+    #[serde(default)]
+    pub ch: u8,
 }
-pub(crate) struct Midi {
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Midi {
     pub ppq: i64,
     pub notes: Vec<Note>,
-    pub tempos: BTreeMap<i64, i64>,
+    #[serde(default)]
+    pub tempos: Vec<(i64, i64)>,
+    #[serde(default)]
+    pub ntracks: u16,
+    #[serde(default)]
     pub drums: usize,
 }
 
@@ -45,7 +55,7 @@ impl<'a> Reader<'a> {
         bail!("MIDI 变长字段超出 4 字节")
     }
 }
-pub(crate) fn read(data: &[u8]) -> Result<Midi> {
+pub fn read(data: &[u8]) -> Result<Midi> {
     let mut r = Reader(data);
     ensure!(
         r.take(4)? == b"MThd",
@@ -63,7 +73,8 @@ pub(crate) fn read(data: &[u8]) -> Result<Midi> {
     let mut m = Midi {
         ppq,
         notes: vec![],
-        tempos: BTreeMap::from([(0, 500000)]),
+        tempos: vec![],
+        ntracks: tracks,
         drums: 0,
     };
     for track in 0..tracks {
@@ -87,7 +98,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Midi> {
                     if kind == 0x51 && len == 3 {
                         let us = u32::from_be_bytes([0, payload[0], payload[1], payload[2]]) as i64;
                         ensure!(us > 0, "无效的 MIDI 速度事件");
-                        m.tempos.insert(tick, us);
+                        m.tempos.push((tick, us));
                     }
                     status = 0;
                 }
@@ -126,6 +137,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Midi> {
                                 vel,
                                 pitch: p.into(),
                                 track,
+                                ch,
                                 dur: (tick - start).max(1),
                             });
                         }
@@ -143,13 +155,14 @@ pub(crate) fn read(data: &[u8]) -> Result<Midi> {
         }
         let mut remaining: Vec<_> = active.into_iter().collect();
         remaining.sort_by_key(|(_, v)| v.0);
-        for ((_, pitch), (_, q)) in remaining {
+        for ((ch, pitch), (_, q)) in remaining {
             for (start, vel) in q {
                 m.notes.push(Note {
                     start,
                     vel,
                     track,
                     pitch: pitch.into(),
+                    ch,
                     dur: (ppq / 4).max(1),
                 });
             }
@@ -159,7 +172,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Midi> {
     Ok(m)
 }
 
-fn write_delta(buf: &mut Vec<u8>, n: i64) -> Result<()> {
+pub fn write_delta(buf: &mut Vec<u8>, n: i64) -> Result<()> {
     ensure!(
         (0..=0x0fff_ffff).contains(&n),
         "音符间隔超过 MIDI 单个事件限制，请降低 PPQ 或缩短留白"
@@ -173,6 +186,22 @@ fn write_delta(buf: &mut Vec<u8>, n: i64) -> Result<()> {
     Ok(())
 }
 pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>> {
+    to_midi_layers(
+        song,
+        root,
+        ppq,
+        length,
+        std::iter::repeat_n(1, song.notes.len()),
+    )
+}
+pub fn to_midi_layers(
+    song: &Song,
+    root: i32,
+    ppq: i32,
+    length: f64,
+    layers: impl ExactSizeIterator<Item = u8>,
+) -> Result<Vec<u8>> {
+    ensure!(layers.len() == song.notes.len(), "音符数量与声部不一致");
     ensure!((0..=103).contains(&root), "最低键应为 0 至 103");
     ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
     ensure!(
@@ -184,13 +213,26 @@ pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>>
     let tempo = round(60_000_000.0 / song.bpm).clamp(1, 0xffffff);
     let dur = round(length * ppq as f64).max(1);
     let mut events = Vec::new();
-    for &(ms, k) in &song.notes {
+    for (&(ms, k), layer) in song.notes.iter().zip(layers) {
+        let channel = u8::from(layer != 1);
+        ensure!(ms >= 0, "音符时间不能为负");
         let t = round(ms as f64 / (tempo as f64 / 1000.) * ppq as f64);
         ensure!(t < i64::MAX - dur, "琴谱时间过长");
         let pitch = *pitches.get(k).context("琴谱键位越界")? as u8;
-        events.push((t, 0x90, pitch, 100));
-        events.push((t + dur, 0x80, pitch, 64));
+        events.push((t, 0x90 | channel, pitch, 100));
+        events.push((t + dur, 0x80 | channel, pitch, 64));
     }
+    write_events(events, ppq, 0, tempo)
+}
+
+pub fn write_events(
+    mut events: Vec<(i64, u8, u8, u8)>,
+    ppq: i32,
+    program: u8,
+    tempo: i64,
+) -> Result<Vec<u8>> {
+    ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
+    ensure!((1..=0xffffff).contains(&tempo), "MIDI 速度事件无效");
     events.sort_by_key(|e| (e.0, e.1));
     let mut track = vec![
         0,
@@ -202,12 +244,16 @@ pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>>
         tempo as u8,
         0,
         192,
-        0,
+        program & 127,
     ];
     let mut last = 0;
     for (tick, st, p, v) in events {
         write_delta(&mut track, tick - last)?;
-        track.extend([st, p, v]);
+        ensure!((0x80..=0xef).contains(&st), "MIDI 事件类型无效");
+        track.extend([st, p & 127]);
+        if !(0xc0..=0xdf).contains(&st) {
+            track.push(v & 127);
+        }
         last = tick;
     }
     track.extend([0, 255, 47, 0]);

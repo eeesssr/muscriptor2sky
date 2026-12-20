@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""gen_fixtures.py —— 生成 web/tests/fixtures/*.json（Python 侧是唯一真源）。
+r"""gen_fixtures.py —— 生成 web/tests/fixtures/*.json。
 
 为什么要有这个脚本
 ==================
-web/sky-core.js 是 muscriptor2sky/core.py 的 1:1 JS 移植，验收标准是
-「同一个 MIDI + 同一组参数 -> 逐字节相同的 .txt」。所以夹具不能手写，
-必须由 Python 参考实现跑出来，JS 侧只负责复现。
+通过 Python 绑定重放转换用例，检查输出与仓库基准是否一致。
+Node 和桌面版也读取这些夹具。迁移时保留原来的字节哈希，避免几个入口
+共用同一份实现后，因同时出现同一错误而误判通过。
 
 主体用**合成 MIDI**（用 core.write_midi_file / core._write_varlen 拼），
 不往仓库里引入任何第三方版权 MIDI；唯一的外部输入是仓库自带的
@@ -804,7 +804,7 @@ def build_all() -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="gen_fixtures.py",
-        description="生成 web/tests/fixtures/*.json（Python 参考实现是唯一真源）",
+        description="生成 web/tests/fixtures/*.json",
     )
     ap.add_argument("--check", action="store_true",
                     help="只校验磁盘上的夹具是否与 Python 输出一致，不写文件")

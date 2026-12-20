@@ -1,16 +1,25 @@
 //! Conversion between standard MIDI and SkyStudio data, independent of UI and file system.
 mod convert;
-mod midi;
+pub mod midi;
+pub mod timing;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 use anyhow::{Context, Result, bail, ensure};
-pub use convert::{Report, convert};
+pub use convert::{
+    Mapping, Report, convert, convert_midi, directions, fold, pick_transpose, select_melody,
+    virtual_pair,
+};
 pub use midi::to_midi;
 use serde::{Deserialize, Serialize};
 
 pub const DEGREES: [&str; 15] = [
     "1", "2", "3", "4", "5", "6", "7", "1'", "2'", "3'", "4'", "5'", "6'", "7'", "1''",
 ];
+pub const MAJOR_STEPS: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+pub fn key_pitch(root: i32, i: usize) -> i32 {
+    root + 12 * (i / 7) as i32 + MAJOR_STEPS[i % 7]
+}
 pub fn keys(root: i32) -> [i32; 15] {
-    std::array::from_fn(|i| root + 12 * (i / 7) as i32 + [0, 2, 4, 5, 7, 9, 11][i % 7])
+    std::array::from_fn(|i| key_pitch(root, i))
 }
 fn round(v: f64) -> i64 {
     v.round_ties_even() as i64
@@ -30,15 +39,19 @@ pub fn gap(times: &[i64]) -> i64 {
 pub struct Options {
     pub root: i32,
     pub transpose: String,
+    #[serde(alias = "maxPoly")]
     pub max_poly: usize,
     pub grid: f64,
     pub bpm: Option<f64>,
+    #[serde(alias = "pitchLevel")]
     pub pitch_level: i32,
+    #[serde(alias = "virtualNotes")]
     pub virtual_notes: bool,
     pub name: String,
     pub author: String,
     pub arranged: String,
     pub transcribed: String,
+    #[serde(alias = "bitsPerPage")]
     pub bits_per_page: i32,
     pub encoding: String,
 }
@@ -91,6 +104,23 @@ struct Event {
 }
 
 pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
+    encode_layers(song, o, std::iter::repeat_n(1, song.notes.len()))
+}
+pub fn encode_layers(
+    song: &Song,
+    o: &Options,
+    layers: impl ExactSizeIterator<Item = u8>,
+) -> Result<Vec<u8>> {
+    ensure!(layers.len() == song.notes.len(), "音符数量与声部不一致");
+    ensure!(song.bpm.is_finite() && song.bpm > 0., "BPM 必须大于 0");
+    ensure!(
+        song.notes.iter().all(|&(t, k)| t >= 0 && k < 15),
+        "音符时间或键位超出范围"
+    );
+    ensure!(
+        (0..12).contains(&song.pitch_level) && o.bits_per_page > 0,
+        "定调或每页拍数无效"
+    );
     let sheet = Sheet {
         name: &song.name,
         author: &song.author,
@@ -105,9 +135,10 @@ pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
         song_notes: song
             .notes
             .iter()
-            .map(|&(time, k)| Event {
+            .zip(layers)
+            .map(|(&(time, k), layer)| Event {
                 time,
-                key: format!("1Key{k}"),
+                key: format!("{layer}Key{k}"),
             })
             .collect(),
     };
@@ -123,6 +154,15 @@ pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
     })
 }
 pub fn decode(raw: &[u8]) -> Result<Vec<Song>> {
+    Ok(decode_with_metadata(raw)?
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect())
+}
+pub fn decode_with_metadata(raw: &[u8]) -> Result<Vec<(Song, i32)>> {
+    parse(raw, false)
+}
+fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
     let (enc, offset) = encoding_rs::Encoding::for_bom(raw).unwrap_or_else(|| {
         if raw.get(1) == Some(&0) {
             (encoding_rs::UTF_16LE, 0)
@@ -139,13 +179,14 @@ pub fn decode(raw: &[u8]) -> Result<Vec<Song>> {
         .context("无法识别琴谱编码")?;
     let root: serde_json::Value =
         serde_json::from_str(&text).context("请使用 SkyStudio 格式的 TXT 琴谱")?;
+    ensure!(!strict || root.is_array(), "顶层必须是 JSON 数组");
     let items = match &root {
         serde_json::Value::Array(a) => a.as_slice(),
         _ => std::slice::from_ref(&root),
     };
     ensure!(!items.is_empty(), "琴谱中没有曲目");
     let mut songs = vec![];
-    for v in items {
+    for v in items.iter().take(if strict { 1 } else { items.len() }) {
         ensure!(
             !v["isEncrypted"].as_bool().unwrap_or(false),
             "无法读取加密琴谱"
@@ -171,11 +212,13 @@ pub fn decode(raw: &[u8]) -> Result<Vec<Song>> {
                     {
                         rest
                     }
+                    _ if strict => bail!("无法识别按键 {s}"),
                     _ => s,
                 };
                 num.parse::<usize>().ok()
             } else {
-                n["key"].as_u64().map(|v| v as usize)
+                ensure!(!strict, "无法识别琴谱按键");
+                n["key"].as_u64().and_then(|v| usize::try_from(v).ok())
             }
             .context("无法识别琴谱按键")?;
             ensure!(k < 15, "琴谱按键 {k} 超出 15 键范围");
@@ -188,14 +231,21 @@ pub fn decode(raw: &[u8]) -> Result<Vec<Song>> {
             notes.push((ms, k));
         }
         ensure!(!notes.is_empty(), "琴谱中没有音符");
+        ensure!(
+            !strict || notes.windows(2).all(|w| w[0].0 <= w[1].0),
+            "音符时间必须递增"
+        );
         notes.sort();
-        songs.push(Song {
-            name: v["name"].as_str().unwrap_or_default().into(),
-            author: v["author"].as_str().unwrap_or_default().into(),
-            pitch_level: v["pitchLevel"].as_i64().unwrap_or(0) as i32,
-            bpm,
-            notes,
-        });
+        songs.push((
+            Song {
+                name: v["name"].as_str().unwrap_or_default().into(),
+                author: v["author"].as_str().unwrap_or_default().into(),
+                pitch_level: v["pitchLevel"].as_i64().unwrap_or(0) as i32,
+                bpm,
+                notes,
+            },
+            v["bitsPerPage"].as_i64().unwrap_or(16) as i32,
+        ));
     }
     Ok(songs)
 }
@@ -223,4 +273,34 @@ pub fn preview(song: &Song, limit: usize) -> String {
         used += cell.len();
     }
     out
+}
+
+/// Re-read a generated sheet, including its initial rest and simultaneous notes.
+pub fn verify(raw: &[u8]) -> Result<serde_json::Value> {
+    let encoding = match raw {
+        [255, 254, ..] => "UTF-16LE(BOM)",
+        [254, 255, ..] => "UTF-16BE(BOM)",
+        [239, 187, 191, ..] => "UTF-8(BOM)",
+        _ => {
+            std::str::from_utf8(raw)?;
+            "UTF-8"
+        }
+    };
+    let (song, _) = parse(raw, true)?.remove(0);
+    let mut events = usize::from(song.notes[0].0 > 0);
+    let mut polyphony = 0;
+    for group in song.notes.chunk_by(|a, b| a.0 == b.0) {
+        events += 1;
+        polyphony = polyphony.max(group.len());
+    }
+    let keys = song
+        .notes
+        .iter()
+        .map(|p| p.1)
+        .collect::<std::collections::BTreeSet<_>>();
+    Ok(serde_json::json!({
+        "name": song.name, "encoding":encoding, "noteCount":song.notes.len(),
+        "eventCount":events, "polyphony":polyphony, "durationMs":song.notes.last().unwrap().0,
+        "keysUsed":keys,
+    }))
 }

@@ -6,11 +6,11 @@
 'use strict';
 
 /* 改这个版本号即可让浏览器安装新 SW 并清掉旧缓存 */
-var CACHE_VERSION = '1.7.1_web';
+var CACHE_VERSION = '2.0.1';
 var CACHE_PREFIX = 'muscriptor2sky-cache-';
 var CACHE_NAME = CACHE_PREFIX + 'v' + CACHE_VERSION;
 
-/* 只缓存这三个静态资源，全部是相对路径，部署到任意子目录都能用 */
+/* 只缓存应用静态资源，全部是相对路径，部署到任意子目录都能用 */
 var PRECACHE = [
   './index.html',
   './sky-core.js',
@@ -24,15 +24,8 @@ var FALLBACK_URL = './index.html';
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      /* 逐个 add，任何一个 404（例如 sky-core.js 还没写）都不能让整个安装失败 */
-      return Promise.all(PRECACHE.map(function (url) {
-        var req = new Request(url, { cache: 'reload' });
-        return cache.add(req).then(function () {
-          return null;
-        }).catch(function () {
-          return null;
-        });
-      }));
+      // Only activate when the entire offline app (including WASM) is available.
+      return cache.addAll(PRECACHE.map(url => new Request(url, { cache: 'reload' })));
     }).then(function () {
       /* 新版本立即接管，不用等所有标签页关闭 */
       return self.skipWaiting();

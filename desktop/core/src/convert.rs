@@ -2,6 +2,7 @@ use super::{
     Options, Song, gap, keys,
     midi::{Midi, Note, read},
     round,
+    timing::{TempoMap, compatible},
 };
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
@@ -70,13 +71,16 @@ fn phrases(notes: &[Note], ppq: i64) -> Result<Vec<Vec<usize>>> {
     let mut rows: Vec<Vec<usize>> = vec![];
     let mut phrases = vec![];
     let mut start = 0;
-    let mut work = 0usize;
+    let mut work = 0u64;
+    if notes.is_empty() {
+        return Ok(vec![]);
+    }
     for group in notes.chunk_by(|a, b| a.start == b.start) {
         if start > 0 && group[0].start - notes[start - 1].start > ppq * 2 {
             phrases.push(voice(&rows, notes, ppq));
             rows.clear();
         }
-        work += rows.last().map_or(0, Vec::len) * group.len();
+        work += rows.last().map_or(0, Vec::len) as u64 * group.len() as u64;
         ensure!(work < 100_000_000, "这首曲子的同时发音过多，请先精简音轨");
         let mut row: Vec<_> = (start..start + group.len()).collect();
         row.sort_by_key(|&j| (notes[j].pitch, notes[j].track));
@@ -104,14 +108,14 @@ fn voice(rows: &[Vec<usize>], notes: &[Note], ppq: i64) -> Vec<usize> {
     )
 }
 
-fn directions(pitches: &[i32], white: &[bool; 12]) -> [i32; 12] {
+pub fn directions(pitches: &[i32], white: &[bool; 12]) -> [i32; 12] {
     let black: Vec<_> = (0..12).filter(|&k| !white[k]).collect();
     let mut hist = BTreeMap::new();
     for w in pitches.windows(2) {
         let (a, b) = (pc(w[0]), pc(w[1]));
         if w[0] != w[1] && (!white[a] || !white[b]) {
             *hist
-                .entry((a, b, (w[1] - w[0]).clamp(-3, 3)))
+                .entry((a, b, w[1].saturating_sub(w[0]).clamp(-3, 3)))
                 .or_insert(0i64) += 1;
         }
     }
@@ -200,18 +204,10 @@ fn tempo_grid(times: &mut [i64]) {
 type BucketTiming = (Vec<(i64, usize)>, i64, f64);
 fn buckets(m: &Midi, o: &Options) -> Result<BucketTiming> {
     let ppq = m.ppq as f64;
-    let mut changes = Vec::new();
-    let (mut prev, mut speed, mut elapsed) = (0, 0, 0i128);
-    for (&tick, &us) in &m.tempos {
-        if speed == us {
-            continue;
-        }
-        elapsed += (tick - prev) as i128 * speed as i128;
-        changes.push((tick as f64, elapsed as f64, us as f64));
-        prev = tick;
-        speed = us;
-    }
-    let beat_ms = o.bpm.map_or(changes[0].2 / 1000., |b| 60000. / b);
+    let tempo = TempoMap::new(m.ppq, &m.tempos)?;
+    let changes = &tempo.segments;
+    let beat_ms = o.bpm.map_or(changes[0].2 as f64 / 1000., |b| 60000. / b);
+    ensure!(beat_ms.is_finite() && beat_ms < 9e15, "BPM 超出范围");
     let mut slots = vec![];
     let mut indices = vec![];
     for (j, n) in m.notes.iter().enumerate() {
@@ -233,15 +229,13 @@ fn buckets(m: &Midi, o: &Options) -> Result<BucketTiming> {
             s as f64 * o.grid * ppq
         }
     };
-    let segment = |t: f64| changes.partition_point(|v| v.0 <= t) - 1;
     let mut times = Vec::with_capacity(slots.len());
     for &s in &slots {
         let t = tick(s);
         let ms = if o.bpm.is_some() {
             t / ppq * beat_ms
         } else {
-            let (start, elapsed, us) = changes[segment(t)];
-            (elapsed + (t - start) * us) / ppq / 1000.
+            tempo.to_ms(t)
         };
         ensure!(
             ms.is_finite() && ms < 9e15,
@@ -250,10 +244,10 @@ fn buckets(m: &Midi, o: &Options) -> Result<BucketTiming> {
         times.push(round(ms));
     }
     if o.grid > 0. && slots.len() > 1 {
-        let seg = segment(tick(slots[0]));
+        let seg = tempo.segment(tick(slots[0]));
         if o.bpm.is_some()
             || seg + 1 == changes.len()
-            || tick(*slots.last().unwrap()) <= changes[seg + 1].0
+            || tick(*slots.last().unwrap()) <= changes[seg + 1].0 as f64
         {
             let stride = gap(&slots);
             let step = stride as f64
@@ -261,7 +255,7 @@ fn buckets(m: &Midi, o: &Options) -> Result<BucketTiming> {
                 * if o.bpm.is_some() {
                     beat_ms
                 } else {
-                    changes[seg].2 / 1000.
+                    changes[seg].2 as f64 / 1000.
                 };
             if step >= 2. {
                 let begin = times[0];
@@ -333,7 +327,87 @@ fn limit(group: &mut Vec<Pick>, cap: usize, m: &Midi, keys: &[i32; 15]) {
     *group = lead;
 }
 
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mapping {
+    pub time: i64,
+    pub key: usize,
+    pub layer: u8,
+    pub src_pitch: i32,
+    pub how: &'static str,
+}
+
+pub fn virtual_pair(pc: usize) -> Option<(usize, usize, f64, &'static str)> {
+    match pc {
+        1 => Some((6, 14, 5.5, "差音 B4+C6 -> C#5")),
+        3 => Some((3, 9, 6.1, "差音 F4+E5 -> D#4")),
+        6 => Some((2, 10, 5.5, "差音 E4+F5 -> F#4")),
+        10 => Some((0, 6, 6.1, "差音 C4+B4 -> A#3")),
+        _ => None,
+    }
+}
+
+pub fn fold(pitch: i32, lo: i32, hi: i32) -> i32 {
+    if pitch < lo {
+        lo + (pitch - lo).rem_euclid(12)
+    } else if pitch > hi {
+        hi - (hi - pitch).rem_euclid(12)
+    } else {
+        pitch
+    }
+}
+
+pub fn pick_transpose(weights: &[f64; 128], white: &[bool; 12], lo: i32, hi: i32) -> i32 {
+    let total: f64 = weights.iter().sum();
+    if total == 0. {
+        return 0;
+    }
+    (-18i32..=18)
+        .min_by_key(|&t| {
+            let loss: f64 = weights
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| {
+                    let pitch = i as i32 + t;
+                    !(lo..=hi).contains(&pitch) || !white[pc(pitch)]
+                })
+                .map(|(_, w)| w)
+                .sum();
+            (round(loss / total * 1e9), t.abs())
+        })
+        .unwrap()
+}
+
+fn validate_notes(notes: &[Note], ppq: i64) -> Result<()> {
+    ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
+    ensure!(
+        notes.len() <= 2_000_000
+            && notes.iter().all(|n| (0..128).contains(&n.pitch)
+                && n.start >= 0
+                && n.dur >= 1
+                && (0..128).contains(&n.vel)
+                && n.ch < 16),
+        "MIDI 音符数据无效或数量过多"
+    );
+    Ok(())
+}
+pub fn select_melody(notes: &[Note], ppq: i64) -> Result<Vec<usize>> {
+    validate_notes(notes, ppq)?;
+    Ok(phrases(notes, ppq)?.into_iter().flatten().collect())
+}
+
 pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
+    convert_midi(read(data)?, o, stem, |_| {})
+}
+
+/// Process parsed notes in the same pipeline as byte input. Native desktop
+/// callers can omit the per-note output without allocating an extra array.
+pub fn convert_midi(
+    mut m: Midi,
+    o: &Options,
+    stem: &str,
+    mut emit: impl FnMut(Mapping),
+) -> Result<(Song, Report)> {
     ensure!((0..=103).contains(&o.root), "最低键应为 0 至 103");
     ensure!((0..12).contains(&o.pitch_level), "定调应为 0 至 11");
     ensure!(o.bits_per_page > 0, "每页拍数必须大于 0");
@@ -346,7 +420,11 @@ pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
         o.bpm.is_none_or(|b| b.is_finite() && b > 0.),
         "BPM 必须大于 0"
     );
-    let m = read(data)?;
+    m.notes.retain(|n| n.dur >= 1);
+    validate_notes(&m.notes, m.ppq)?;
+    if !m.notes.is_sorted_by_key(|n| n.start) {
+        m.notes.sort_by_key(|n| n.start);
+    }
     let notes = &m.notes;
     ensure!(
         !notes.is_empty(),
@@ -358,31 +436,17 @@ pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
         white[pc(k)] = true;
     }
     let phrases = phrases(notes, m.ppq)?;
-    let mut weights = [0i64; 128];
+    let mut weights = [0f64; 128];
     for n in notes {
-        weights[n.pitch as usize] += 1
+        weights[n.pitch as usize] += 1.
     }
     for &j in phrases.iter().flatten() {
-        weights[notes[j].pitch as usize] += 4
+        weights[notes[j].pitch as usize] += 4.
     }
-    let total: i64 = weights.iter().sum();
     let shift = if o.transpose == "none" {
         0
     } else {
-        (-18i32..=18)
-            .min_by_key(|&t| {
-                let loss: i64 = weights
-                    .iter()
-                    .enumerate()
-                    .filter(|&(i, _)| {
-                        let pitch = i as i32 + t;
-                        !(keys[0]..=keys[14]).contains(&pitch) || !white[pc(pitch)]
-                    })
-                    .map(|(_, w)| w)
-                    .sum();
-                (round(loss as f64 / total as f64 * 1e9), t.abs())
-            })
-            .unwrap()
+        pick_transpose(&weights, &white, keys[0], keys[14])
     };
     let pitches: Vec<_> = phrases
         .iter()
@@ -429,16 +493,8 @@ pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
         let priority = |p: &Pick| (p.lead, notes[p.i].vel, notes[p.i].dur);
         for i in first..end {
             let pitch = notes[i].pitch + shift;
-            let target = targets[i].unwrap_or_else(|| {
-                let mut p = pitch;
-                while p < keys[0] {
-                    p += 12
-                }
-                while p > keys[14] {
-                    p -= 12
-                }
-                p + dirs[pc(pitch)]
-            });
+            let target =
+                targets[i].unwrap_or_else(|| fold(pitch, keys[0], keys[14]) + dirs[pc(pitch)]);
             let key = keys.binary_search(&target).expect("mapped key");
             let pick = Pick {
                 i,
@@ -458,41 +514,57 @@ pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
         let count = seen.len();
         limit(&mut seen, o.max_poly, &m, &keys);
         info.dropped += count - seen.len();
-        let mut chord = [false; 15];
+        let mut chord = [None; 15];
         for p in &seen {
-            if p.snapped {
-                info.snapped += 1
+            let how = if p.snapped {
+                info.snapped += 1;
+                "snapped"
             } else if notes[p.i].pitch + shift == keys[p.key] {
-                info.exact += 1
+                info.exact += 1;
+                "exact"
             } else {
-                info.octave += 1
-            }
+                info.octave += 1;
+                "octave"
+            };
             info.kept += p.lead as usize;
-            chord[p.key] = true;
+            chord[p.key] = Some((notes[p.i].pitch, how));
         }
         if o.virtual_notes {
             for p in seen.iter().filter(|p| p.snapped) {
-                let (a, b) = match pc(notes[p.i].pitch + shift - keys[0]) {
-                    1 => (6, 14),
-                    3 => (3, 9),
-                    6 => (2, 10),
-                    10 => (0, 6),
-                    _ => continue,
+                let Some((a, b, _, _)) = virtual_pair(pc(notes[p.i].pitch + shift - keys[0]))
+                else {
+                    continue;
                 };
                 let mut next = chord;
-                next[a] = true;
-                next[b] = true;
-                if o.max_poly == 0 || next.iter().filter(|&&v| v).count() <= o.max_poly {
+                next[a].get_or_insert((0, "virtual"));
+                next[b].get_or_insert((0, "virtual"));
+                if o.max_poly == 0 || next.iter().flatten().count() <= o.max_poly {
                     chord = next;
                     info.virtual_count += 1
                 }
             }
         }
         for (key, &hit) in chord.iter().enumerate() {
-            if hit {
+            if let Some((src_pitch, how)) = hit {
+                emit(Mapping {
+                    time: ms,
+                    key,
+                    layer: 1,
+                    src_pitch,
+                    how,
+                });
                 song.notes.push((ms, key));
             }
         }
+    }
+    if unit == 1 {
+        info.grid_ok = compatible(
+            &starts[..starts.len() - 1]
+                .iter()
+                .map(|x| x.0)
+                .collect::<Vec<_>>(),
+            bpm,
+        );
     }
     Ok((song, info))
 }

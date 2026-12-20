@@ -1,35 +1,35 @@
-# muscriptor2sky
+# m2sky 2.0 · muscriptor2sky
 
-**[下载 Windows 桌面版 2.0.1](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe)** · [Python 1.7.1](https://pypi.org/project/muscriptor2sky/1.7.1/) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**[下载 Windows 桌面版 2.0.1](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe)** · [Python 2.0.1](https://pypi.org/project/muscriptor2sky/) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
 [![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
 
 把 MIDI 转成光遇 15 键琴谱，输出 SkyStudio 可读取的 `.txt`，也能将琴谱还原为 MIDI。键位谱和数字谱默认**每行最多 8 格，每首一张竖向长图**，在手机上向下滚动就能看完整首。
 
 | 使用方式 | 适用场景 | 开始使用 |
 |---|---|---|
 | [Windows 桌面版 2.0.1](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe)，双击后拖入 MIDI 或 TXT |
-| [网页版 1.7.1_web](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
-| [Python 1.7.1](https://pypi.org/project/muscriptor2sky/1.7.1/) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
-| [转谱 Skill 1.7.1](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
+| [网页版 2.0.1](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
+| [Python 2.0.1](https://pypi.org/project/muscriptor2sky/) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
+| [转谱 Skill 2.0.1](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
 
 ## Windows 桌面版
 
-[下载 m2sky-2.0.1.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/desktop/README.md)
+[下载 m2sky-2.0.1.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
 
 适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号，命令行用法见 `m2sky-2.0.1.exe --help`。
 
 | 浅色 | 深色 |
 |---|---|
-| ![浅色窗口](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/v1.7.1/docs/img/desktop-light.png) | ![深色窗口](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/v1.7.1/docs/img/desktop-dark.png) |
+| ![浅色窗口](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/main/docs/img/desktop-light.png) | ![深色窗口](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/main/docs/img/desktop-dark.png) |
 
-桌面版使用 Rust 转换核心。网页版在浏览器内运行 JavaScript，Skill 调用 Python 核心。三个实现用同一组样例检查转换结果。
+四个入口共用 [m2sky-core](https://github.com/eeesssr/muscriptor2sky/tree/main/desktop/core) 的 Rust 源码。桌面版直接链接，网页在浏览器中运行 WebAssembly，Python 和转谱 Skill 通过 PyO3 加载原生扩展。MIDI 解析、变速、移调、旋律与复音、琴谱读写和反向 MIDI 转换都在 Rust 中完成。
 
 **主要特性**
 - 兼容 SkyStudio 格式标准(UTF-16LE + BOM)
-- Python 版 MIDI 与琴谱互转只需标准库，导出图片需 Pillow
+- Python 版安装预编译 wheel 即可离线互转，导图可选装 Pillow
 - 自动移调,让旋律尽量落在 15 个白键上
 - 黑键智能吸附到最近的白键
 - 内置格式校验(`--verify`)
@@ -57,8 +57,7 @@
 >
 > 网页版支持 PWA,在手机浏览器里「添加到主屏幕」后可以离线使用。
 
-网页版和命令行版跑的是同一套算法。`web/sky-core.js` 是 `core.py` 的逐字节移植,
-由 124 个基准夹具用例保证两者输出完全一致(见 [web/API.md](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/web/API.md))。
+下载仓库后也可双击 `web/index.html`。预编译的 WASM 已嵌入 `web/sky-core.js`，无需启动服务器。浏览器需要支持 WebAssembly。网页与原生扩展共同验证 124 个转换用例，详见 [网页 API](https://github.com/eeesssr/muscriptor2sky/blob/main/web/API.md)。
 
 网页版也能**导出图片**:转完之后点「生成图片」,键位谱/数字谱任选,
 默认每行最多 8 格，每首曲子一张竖向长图。勾选「每 8 行分页」可分张下载。这部分是 `web/sky-render.js`,移植自 `render.py`,
@@ -68,7 +67,7 @@
 
 ## 安装 Python 命令行版
 
-需要 Python 3.8 或更高版本。MIDI 与琴谱互转只用 Python 标准库，图片导出需要 Pillow。
+使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。已有本地安装包时，在包含 `bundled/` 的目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.0.1"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
 
 **从 [PyPI](https://pypi.org/project/muscriptor2sky/) 安装或升级**
 
@@ -85,22 +84,15 @@ python -m pip install -U "muscriptor2sky[image]"
 sky2png song.txt
 ```
 
-固定本版可运行 `python -m pip install "muscriptor2sky[image]==1.7.1"`，或下载 [GitHub 源码包](https://github.com/eeesssr/muscriptor2sky/archive/refs/tags/v1.7.1.zip)。
-
 **从源码安装（开发用）**
 
-```bash
-git clone https://github.com/eeesssr/muscriptor2sky.git
-cd muscriptor2sky
-python -m pip install -e .
-```
-
-**克隆后直接运行**
+先安装 Rust stable。Windows 使用 MSVC 和 Windows SDK。在虚拟环境中执行以下命令，修改 Rust 后重新执行安装步骤。
 
 ```bash
 git clone https://github.com/eeesssr/muscriptor2sky.git
 cd muscriptor2sky
-python -m muscriptor2sky song.mid
+python -m pip install -e ".[dev]"
+python -c "import muscriptor2sky as m; print(m.CORE_VERSION)"
 ```
 
 ---
@@ -128,17 +120,19 @@ python -m muscriptor2sky song.mid --png
 
 ### Windows 拖拽
 
-把 `.mid` 文件拖到 `.bat` 上就行。仓库里有三个:
+先在仓库根目录完成上面的源码安装，确保 `python` 能加载 Rust 扩展。再把 `.mid` 文件拖到对应的 `.bat` 上。
 
 | 文件 | 说明 | 适用场景 |
 |---|---|---|
 | `转换-C调默认.bat` | 标准输出,15 键白键 | ⭐ 大部分情况用这个 |
 | `转换-定调版.bat` | 交互选调 | 乐器调在别的调时用 |
-| `转换-虚音版.bat` | 实验性输出 | 研究用,见 [虚音说明](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/docs/虚音说明.md) |
+| `转换-虚音版.bat` | 实验性输出 | 研究用,见 [虚音说明](https://github.com/eeesssr/muscriptor2sky/blob/main/docs/虚音说明.md) |
 
-详细说明看 [定调与 pitchLevel](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/docs/定调与pitchLevel.md)。
+详细说明看 [定调与 pitchLevel](https://github.com/eeesssr/muscriptor2sky/blob/main/docs/定调与pitchLevel.md)。
 
 ### Python API
+
+一次转换可调用 `muscriptor2sky.convert_file(input_path, output_path, args)`，返回 `(notes, info)`。需要在转换前修改 MIDI 或在保存前编辑键位时，可以继续使用分步接口。
 
 ```python
 import types
@@ -229,7 +223,7 @@ python -m muscriptor2sky song.mid --root 57
 | `--transpose` | `auto` | 自动移调 |
 | `--grid` | 0.25 | 以拍为单位。0 保留原始时间到整数毫秒，三连音可用 0.3333333333333333 |
 | `--max-poly` | 0 | 同时按下的不同键数上限，0 不限，虚音也占名额 |
-| `--virtual-notes` | 关 | [实验性虚音](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/docs/虚音说明.md)，名额不够时跳过整组 |
+| `--virtual-notes` | 关 | [实验性虚音](https://github.com/eeesssr/muscriptor2sky/blob/main/docs/虚音说明.md)，名额不够时跳过整组 |
 | `--verify` | 关 | 格式自检 |
 | `--preview` | 关 | 额外打印简谱预览(**默认不打印**) |
 | `--png` | 关 | 额外导出键位谱图片,需 Pillow(**默认不导出**) |
@@ -302,7 +296,7 @@ sky2png song.txt --scale 3                 # 放大 3 倍,发原图不糊
 
 | 键位谱(黑底) | 数字谱 | 键位谱(白底) |
 |---|---|---|
-| ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/v1.7.1/docs/img/sample-keys.png) | ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/v1.7.1/docs/img/sample-numbers.png) | ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/v1.7.1/docs/img/sample-light.png) |
+| ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/main/docs/img/sample-keys.png) | ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/main/docs/img/sample-numbers.png) | ![](https://raw.githubusercontent.com/eeesssr/muscriptor2sky/main/docs/img/sample-light.png) |
 
 默认每行最多 8 格，每首一张竖向 PNG。同一时刻的和弦放在同一格，休止保留空格。以《Flower Dance》为例，键位谱为 1068 × 18352，数字谱为 708 × 21343。若查看软件限制图片高度，可指定 `--max-rows 8`，每 8 行另起一张。
 
@@ -361,7 +355,7 @@ for f in *.mid; do python -m muscriptor2sky "$f" --verify; done
 
 ## 示例文件
 
-[`examples/flower-dance/`](https://github.com/eeesssr/muscriptor2sky/tree/v1.7.1/examples/flower-dance/) 里有个完整样例,可以用来验证工具行为:
+[`examples/flower-dance/`](https://github.com/eeesssr/muscriptor2sky/tree/main/examples/flower-dance/) 里有个完整样例,可以用来验证工具行为:
 
 ```bash
 python -m muscriptor2sky examples/flower-dance/input.mid \
@@ -436,6 +430,12 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 
 ## 版本历史
 
+### m2sky 2.0.1 全平台（2026-12-20）
+
+- 网页改用 Rust 编译的 WASM，保留离线打开、PWA 缓存、简谱预览和本地图片导出。
+- Python 命令行与 Skill 共用 PyO3 扩展。`muscriptor2sky`、`sky2midi`、`sky2png` 和已有 Python 分步接口继续可用。源码安装增加 Rust 编译步骤。
+- 网页、Python、Skill 和 Windows 桌面版统一编号。原有 13 份基准文件和 124 个转换用例保持不变。
+
 ### 桌面版 2.0.1、Python 1.7.1、网页 1.7.1_web（2026-12-20）
 
 - [桌面版 Release](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) 提供 Windows x64 单文件 EXE，支持双向转换、批量导出和命令行调用。
@@ -446,7 +446,7 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 
 ### 桌面版 v2.0.0 — Windows 单文件版（2026-12-20）
 
-- 新增 [m2sky 桌面版](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/desktop/README.md)，同一个 EXE 提供图形窗口和命令行。支持拖入多个同类型文件、深浅色、保存偏好和转换详情。
+- 新增 [m2sky 桌面版](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)，同一个 EXE 提供图形窗口和命令行。支持拖入多个同类型文件、深浅色、保存偏好和转换详情。
 - 抽离 Rust 转换核心，兼容 MIDI 和 SkyStudio 琴谱双向转换。内置键位谱与数字谱 PNG 导出。
 - Python 包、网页版与 Skill 继续使用原有实现和版本号。
 
@@ -502,8 +502,6 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 - 新增 GitHub Pages 自动部署与 CI(见 `.github/workflows/`)
 - 命令行行为完全不变
 
-> Python 核心与 Skill 均为 1.7.1，网页端保留 `_web` 后缀，Windows 桌面版独立编号。
->
 > 另外,早期自适应定调实验版曾占用过 v1.5.0 / v1.5.1 的 tag,
 > 那些提交保留在 `archive/auto-key` 分支上,从未进入 `main`,该编号作废。
 > 所以图片导出这一版直接跳到 v1.6.0,不复用那两个号。
@@ -547,29 +545,22 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 
 ## 开发
 
+转换逻辑在 `desktop/core/src/`。根目录 `Cargo.toml` 通过路径引用它，`bindings/lib.rs` 同时提供 PyO3 和 wasm-bindgen 入口。`bindings/sky-core.js` 是网页适配层，`web/sky-core.js` 由脚本生成。桌面程序仍在 `desktop/` 独立构建，详见 [桌面开发说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)。
+
+在仓库根目录的虚拟环境中执行以下命令。wasm-bindgen CLI 的版本应与根目录 `Cargo.lock` 一致。
+
 ```bash
-# Python 测试
-python run_tests.py
-# 或用 pytest
-pip install pytest && pytest
-
-# 网页版与命令行版的逐字节一致性测试
-python tools/gen_fixtures.py --check          # 先验证已提交的基准夹具
-# 修改算法并核实预期后，用 python tools/gen_fixtures.py 重新生成
-node --test web/tests/core.test.js            # JS 核心必须全部通过（逐字节）
-
-# 网页版图片导出
-node --test web/tests/render.test.js          # 布局算法（含与 Python 版的尺寸比对）
-node web/tests/browser-check.js               # 真实浏览器绘制（需本机 Chrome）
-node web/tests/e2e-check.js                   # 下载的 txt 对照示例，并核对导出页数
+python -m pip install -e ".[dev]"
+cargo test --locked --manifest-path desktop/Cargo.toml -p m2sky-core
+python -m pytest -q
+python tools/gen_fixtures.py --check
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
+python tools/build_web.py
+node --test web/tests/core.test.js web/tests/render.test.js
 ```
 
-测试覆盖:音高映射、键位约定、MIDI 解析、黑键吸附、复音限制、主旋律保留、编码、往返一致性、图片导出。
-
-图片导出的测试在 Pillow 缺失时自动跳过 —— 核心功能仍然零依赖可测。
-
-网页版核心 `web/sky-core.js` 不依赖任何 npm 包,也不需要用构建工具 ——
-直接用 `<script>` 引入即可,双击 `web/index.html` 就能在本地跑。
+完整浏览器测试见 [web/tests/browser.md](https://github.com/eeesssr/muscriptor2sky/blob/main/web/tests/browser.md)。构建本机 wheel 可运行 `python -m pip install maturin` 和 `maturin build --release --locked`。跨平台构建见 `.github/workflows/wheels.yml`。
 
 ---
 
@@ -583,5 +574,5 @@ node web/tests/e2e-check.js                   # 下载的 txt 对照示例，并
 
 ## 许可
 
-[MIT](https://github.com/eeesssr/muscriptor2sky/blob/v1.7.1/LICENSE)
+[MIT](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
 本项目为独立第三方工具，与 Mirelo / Kyutai 无关联，未获其背书

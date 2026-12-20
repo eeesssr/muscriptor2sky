@@ -1,43 +1,17 @@
-# 网页版 API 契约（web/sky-core.js）
+# 网页版 API · m2sky 2.0.1
 
-本文档是 **网页版唯一的技术契约**。写 UI 的、写测试的、写移植的都以它为准。
+`web/sky-core.js` 是包含 Rust WebAssembly 模块的经典脚本。`tools/build_web.py` 从 `desktop/core`、`bindings/lib.rs` 和 `bindings/sky-core.js` 构建它。运行时不需要额外请求 WASM 文件，支持 `file://` 和 Node。加载时同步初始化，失败时网页展示错误提示。
 
-## 产品形态（用户明确要求）
+```html
+<script src="sky-core.js"></script>
+```
 
-浏览器打开网页 -> 选择文件 -> **在浏览器内本机处理，不上传任何字节** -> 从浏览器下载 .txt。
-
-所以：没有后端、没有网络请求、没有服务端渲染。整个转换发生在用户自己的设备上。
-
-## 定位
-
-`sky-core.js` 是 `muscriptor2sky/core.py` 的 **1:1 JS 移植**。
-
-硬性要求：
-
-1. **输出与 Python 版逐字节一致**（同一个 MIDI + 同一组参数 -> 同一个 .txt 的每一个字节）。
-2. **零依赖**，不引入任何 npm 包，不用构建工具。
-3. 以 **经典脚本**（非 ES module）方式加载，因此既能被 `file://` 直接打开，也能被 Node `require`。
-4. 目标环境：桌面 Chrome/Edge/Firefox/Safari + iOS Safari 13+ + Android Chrome。
-
-加载方式：
-
-    <!-- 浏览器 -->
-    <script src="sky-core.js"></script>
-    <!-- 之后可用 window.SkyCore -->
-
-    // Node
-    const SkyCore = require('./sky-core.js');
-
-UMD 尾巴：
-
-    (function (root, factory) {
-      if (typeof module === 'object' && module.exports) module.exports = factory();
-      else root.SkyCore = factory();
-    })(typeof self !== 'undefined' ? self : this, function () {
-      'use strict';
-      /* ... */
-      return { /* 见下 */ };
-    });
+```js
+const SkyCore = require('./web/sky-core.js');
+const fs = require('node:fs');
+const result = SkyCore.convert(fs.readFileSync('song.mid'), { fileName: 'song.mid' });
+fs.writeFileSync(result.fileName, result.bytes);
+```
 
 ## 导出表
 
@@ -52,7 +26,8 @@ UMD 尾巴：
 | `skyrParse` | `(bytes: Uint8Array) -> Verify` | 格式自检 |
 | `preview` | `(notes: SkyNote[]) -> string` | 简谱预览文本 |
 | `DEFAULTS` | `Opts` | 默认参数（见下） |
-| `VERSION` | `string` | 网页版独立编号，形如 `1.7.0_web`（**不等于**主仓库版本） |
+| `VERSION` | `string` | Rust 内核的版本号，与 Python 包一致 |
+| `BACKEND` | `string` | `rust-wasm` |
 
 所有错误一律 `throw new Error('中文说明')`，UI 直接展示 `e.message`。
 
@@ -77,7 +52,7 @@ UMD 尾巴：
 | `noteLen` | number | 0.25 | `--note-len` |
 | `fileName` | string 或 null | null | `-o`（仅用于生成默认输出名） |
 
-### 1.7.0_web 转换约定
+### 转换约定
 
 - `root` 为 0–103 的整数。移调按该根音的大调键表评分，`pitchLevel` 只写入谱面元数据。
 - `bpm: null` 跟随变速，正数覆盖为恒速。`grid: 0` 保留原始起音到整数毫秒。输出 `info.bpm` 表示谱面刻度，可与源速度不同。
@@ -98,84 +73,16 @@ UMD 尾巴：
 
 `stat` 的键与 Python 完全一致：`exact / octave / snapped / merged / dropped`，虚音模式下多一个 `virtual`。
 
-## 逐字节对齐的 4 个坑（必须照做）
+## 兼容性验证
 
-### 1. 舍入必须用 pyRound（四舍六入五成双）
+Rust 负责银行家舍入、浮点 BPM 序列化和 BOM 编解码。`convert` 一次接收 MIDI 字节与选项，返回原始琴谱字节、音符和统计值。分步接口支持修改 MIDI 或琴谱后继续转换。反向转换使用第一首曲目。损坏文件、加密谱面、越界按键和非法参数会报错。
 
-Python 的 `round()` 是 **half-to-even**，JS 的 `Math.round()` 是 **half-up**。
-本算法里 `round(pos * cell)` 真的会撞上 `.5`（例：cell=500、pos=2/16 -> 62.5，
-Python 给 62，JS 给 63），所以每个 `round` 都要换掉：
+`web/tests/fixtures/` 保留迁移前的 124 个用例，包含 MIDI 字节、参数、统计、预期错误和输出哈希。以下命令检查 Python 绑定、WASM 的分步和整曲接口。变速、和弦和主旋律等行为另有独立断言。
 
-    function pyRound(x) {
-      var f = Math.floor(x), d = x - f;
-      if (d > 0.5) return f + 1;
-      if (d < 0.5) return f;
-      return (f % 2 === 0) ? f : f + 1;   // Math.floor 向下取整，负数也成立
-    }
-
-旋律选择和八度优化使用整数代价。移调评分在比较时保留 9 位小数，平局优先绝对值更小的移调量。
-
-### 2. JSON 里浮点要带 .0
-
-Python `json.dumps(300.0)` -> `300.0`；JS `JSON.stringify(300)` -> `300`。
-所以**不要用 JSON.stringify 拼谱面**，自己拼字符串：
-
-- 整数字段（time / bitsPerPage / pitchLevel / isEncrypted）按整数输出；
-- `bpm` 一定是浮点：整数值时要补 `.0`（`pyFloatStr`）；
-- 字符串用 `JSON.stringify(s)` 转义（Python `ensure_ascii=False` 行为一致）；
-- 键顺序必须与 core.py `write_sky()` 里 `meta` 的定义顺序完全一致：
-  `name, author, arrangedBy, transcribedBy, permission, isComposed, bpm,
-  bitsPerPage, pitchLevel, isEncrypted, songNotes`；
-- 分隔符无空格：`{"a":1,"b":2}`；`songNotes` 元素同理 `{"time":400,"key":"1Key5"}`。
-
-### 3. 编码
-
-`encoding: 'utf-16'` -> **UTF-16LE + BOM(FF FE)**，无结尾 NUL。浏览器 `TextEncoder` 只有 UTF-8，
-必须手写：
-
-    function utf16le(s) {
-      var out = new Uint8Array(2 + s.length * 2);
-      out[0] = 0xFF; out[1] = 0xFE;
-      for (var i = 0; i < s.length; i++) {
-        var c = s.charCodeAt(i);
-        out[2 + i * 2] = c & 0xFF;
-        out[3 + i * 2] = (c >> 8) & 0xFF;
-      }
-      return out;
-    }
-
-（注意：JS 字符串是 UTF-16 码元序列，BMP 之外的字会占 2 个码元，正好等于 UTF-16LE 的 4 字节，
-所以上面这种写法天然正确，不要用 `for...of`。）
-
-### 4. 稳定性与排序
-
-Python `list.sort()` 稳定，JS `Array.prototype.sort` 在 ES2019 起也稳定。
-但 JS 默认比较器把元素转字符串，**任何多键排序都必须传显式比较器**。
-
-## 测试夹具格式（parity-tests 用）
-
-    web/tests/fixtures/<slug>.json
-    {
-      "slug": "...",
-      "source": "synthetic" 或 "examples/flower-dance/input.mid",
-      "midiB64": "...",            // 合成用例直接内嵌，仓库不引入第三方版权 MIDI
-      "cases": [
-        { "name": "default", "opts": {}, "sha256": "...", "size": 134484,
-          "info": { "transpose": 1, "bpm": 2400.0,
-                    "noteCount": 2242, "stat": {...}, "melody": {...} } }
-      ]
-    }
-
-- `sha256` 是 **writeSky 输出的完整字节** 的哈希（Node `crypto.createHash('sha256')`）。
-- 另存 2~3 个极小用例的**完整期望文本**（`"expectText": "..."`）方便出错时定位。
-- 夹具由 `tools/gen_fixtures.py` 用 **Python 实现**生成，是唯一真源。
-
-## 与 Python 版的一致性验收
-
-    python tools/gen_fixtures.py            # 生成/刷新夹具
-    node --test web/tests/core.test.js      # JS 核心必须全绿（逐字节）
-
-只要夹具比对通过，网页版就与命令行版**逐字节等价**。
+```bash
+python tools/gen_fixtures.py --check
+node --test web/tests/core.test.js
+```
 
 ## 图片导出（sky-render.js）
 
@@ -206,16 +113,6 @@ Chrome 的 DevTools 协议跑一遍（见 `web/tests/browser.md`）。
 
 图片先用整数时间差计算网格。时间单位小于 50 ms 且典型间隔至少为格长的四倍时会压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
 
-## 版本号约定
+## 隐私
 
-网页版有**自己的**版本号，形如 `1.7.0_web`，与主仓库（Python 包）的版本号是两条线：
-
-- 主仓库版本在 `pyproject.toml` / `__init__.py`，代表命令行工具的功能版本；
-- 网页版只是同一套算法的另一个入口，**不算主仓库的功能更新**，所以单独编号；
-- `web/tests/core.test.js` 会断言 `VERSION` 匹配 `^\d+\.\d+\.\d+_web$`
-  且**不等于** `pyproject.toml` 里的版本，防止两者被误改成一个。
-
-## 隐私说明（写进 README 与页面）
-
-页面必须明确写：所有处理都在你的浏览器里完成，文件不会离开你的设备。
-这不是宣传语，是架构事实 —— 代码里不存在任何 `fetch` / `XMLHttpRequest` 上传路径。
+首次访问和更新离线缓存时，浏览器请求静态站点资源。转换、预览及导出只读取本地数据，MIDI 文件不会上传。

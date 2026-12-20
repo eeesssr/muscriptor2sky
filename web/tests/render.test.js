@@ -244,6 +244,6 @@ test('renderSong 在没有 document 时报错，而不是静默失败', () => {
   assert.throws(() => R.renderSong(song(series(4, 400), 300), {}), /浏览器/);
 });
 
-test('VERSION 是独立编号', () => {
-  assert.match(R.VERSION, /^\d+\.\d+\.\d+_web$/);
+test('渲染器与 WASM 同版本', () => {
+  assert.equal(R.VERSION, require('../sky-core.js').VERSION);
 });
