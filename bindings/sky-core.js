@@ -66,7 +66,7 @@
   function writeSky(notes, opts, info) {
     const o = options(opts);
     const bpm = info && info.bpm != null ? info.bpm : (o.bpm == null ? 300 : o.bpm);
-    const events = notes.map(n => [n.time, n.key, n.layer || 1]);
+    const events = notes.map(n => [n.time, n.key, n.layer == null ? 1 : n.layer]);
     return sheet(call('writeSky', [events, o, bpm]).bytes);
   }
 

@@ -449,9 +449,6 @@
       ctx.fillStyle = colors.fg;
       ctx.fillText(fitText(ctx, title, textW), P.margin + P.barNumW, y);
 
-      if (opts.mode === 'keys' && opts.legend) {
-        drawLegend(ctx, m, colors, P.width - P.margin - P.legendW, y);
-      }
       y += m.fsTitle * 1.7;
 
       var bpm = Number(song.bpm);
@@ -469,6 +466,10 @@
       ctx.fillStyle = colors.dim;
       ctx.fillText(fitText(ctx, bits.join(' \u00b7 '), textW), P.margin + P.barNumW, y);
       y += m.fsMeta * 2.0 + 12.0 * s;
+    }
+
+    if (P.legendW && (!strip || strip.first)) {
+      drawLegend(ctx, m, colors, P.width - P.margin - P.legendW, P.margin);
     }
 
     // ---------- 谱面
@@ -655,7 +656,7 @@
   }
 
   return {
-    VERSION: '2.0.1',
+    VERSION: '2.0.2',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

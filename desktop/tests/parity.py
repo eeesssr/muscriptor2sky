@@ -40,10 +40,28 @@ def check(d):
     print(log)
     for r,ppq,dur in [(60,480,.25),(58,960,.5),(0,96,1.25)]:
         dest=d/'反向.mid'
-        run(out,'-o',dest,'--root',str(r),'--ppq',str(ppq),'--note-len',str(dur))
-        core.sky_to_midi(out,d/'ref.mid',SimpleNamespace(root=r,ppq=ppq,note_len=dur))
+        run(out,'-o',dest,'--force','--root',str(r),'--ppq',str(ppq),'--note-len',str(dur))
+        core.sky_to_midi(out,d/'ref.mid',SimpleNamespace(root=r,ppq=ppq,note_len=dur,force=True))
         assert dest.read_bytes()==(d/'ref.mid').read_bytes()
     print('Reverse MIDI byte parity passed')
+    sample=d/'original.mid'
+    sample.write_bytes(src.read_bytes())
+    run(sample)
+    txt=sample.with_suffix('.txt')
+    before=txt.read_bytes()
+    run(sample,fail=True)
+    run(txt,'--force','-o',txt,fail=True)
+    assert txt.read_bytes()==before
+    run(txt)
+    restored=d/'original-restored.mid'
+    assert sample.read_bytes()==src.read_bytes() and restored.is_file()
+    run(txt,fail=True)
+    run(txt,'--force')
+    score=d/'layer.txt'
+    score.write_text('[{"songNotes":[{"time":0,"key":"1Key0"},{"time":500,"key":"2Key4"}]}]',encoding='utf8')
+    run(score)
+    assert [n.ch for n in core.read_midi(d/'layer-restored.mid').notes]==[0,1]
+    print('Input and output protection, reverse layers passed')
     for opt,val in [('--grid','-0.1'),('--root','104'),('--bpm','0'),('--pitch-level','12')]:
         run(src,opt,val,'-o',d/'bad.txt',fail=True)
     bad=d/'bad.mid'

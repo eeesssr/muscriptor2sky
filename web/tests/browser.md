@@ -33,7 +33,7 @@ node web/tests/e2e-check.js
 预期输出：
 
 ```
-loaded: {"core":"object","render":"object","coreVer":"2.0.1","renderVer":"2.0.1"}
+loaded: {"core":"object","render":"object","coreVer":"2.0.2","renderVer":"2.0.2"}
 converted: {"notes":2242,"name":"test.txt"}
 render keys: {"pages":1,"sizes":["1068x18352"]}
 render numbers: {"pages":1,"first":"708x21343"}

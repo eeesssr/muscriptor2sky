@@ -16,6 +16,9 @@ struct Args {
     /// 指定目标文件
     #[arg(short, long)]
     out: Option<PathBuf>,
+    /// 允许覆盖同名输出文件，仍保护输入文件
+    #[arg(long)]
+    force: bool,
     /// 曲名
     #[arg(short, long, default_value = "")]
     name: String,
@@ -143,6 +146,7 @@ pub fn run(mut argv: Vec<std::ffi::OsString>) -> anyhow::Result<()> {
         png: a.png,
         png_only: only,
         gui: false,
+        force: a.force,
         image: Layout {
             numbers: a.mode == "numbers",
             scale: a.scale,

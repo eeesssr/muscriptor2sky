@@ -12,6 +12,8 @@ from math import isfinite
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ._output import output_file
+
 try:
     from . import _native
 except ImportError as exc:
@@ -92,7 +94,8 @@ def _unpack(result) -> Tuple[List[SkyNote], dict]:
 def convert_file(path: str, out: str, args) -> Tuple[List[SkyNote], dict]:
     """Convert a MIDI file in one native call, then write the resulting sheet."""
     result, raw = _call("convert", _options(args, path), Path(path).read_bytes())
-    Path(out).write_bytes(raw)
+    with output_file(out, source=path, force=getattr(args, "force", False)) as f:
+        f.write(raw)
     return _unpack(result)
 
 
@@ -111,7 +114,9 @@ def write_sky(path: str, notes: Sequence[SkyNote], args, info: dict) -> None:
     opts = _options(args)
     events = [(s.time_ms, s.key_idx, s.layer) for s in notes]
     bpm = info.get("bpm", opts.get("bpm", 300))
-    Path(path).write_bytes(_call("writeSky", [events, opts, bpm])[1])
+    raw = _call("writeSky", [events, opts, bpm])[1]
+    with output_file(path, source=getattr(args, "input", None), force=getattr(args, "force", False)) as f:
+        f.write(raw)
 
 
 def read_sky(path: str) -> List[dict]:
@@ -123,7 +128,8 @@ def read_sky(path: str) -> List[dict]:
 
 def sky_to_midi(path: str, out: str, args) -> dict:
     info, midi = _call("reverse", [args.root, args.ppq, args.note_len], Path(path).read_bytes())
-    Path(out).write_bytes(midi)
+    with output_file(out, source=path, force=getattr(args, "force", False)) as f:
+        f.write(midi)
     return info
 
 

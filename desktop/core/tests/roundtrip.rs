@@ -14,7 +14,7 @@ fn same_pitch_fifo_and_running_status() {
         0, 144, 60, 100, 129, 112, 60, 90, 129, 112, 60, 0, 129, 112, 60, 0,
     ]);
     let (song, report) = convert(&data, &Options::default(), "overlap").unwrap();
-    assert_eq!(song.notes, vec![(0, 0), (250, 0)]);
+    assert_eq!(song.notes, vec![(0, 0, 1), (250, 0, 1)]);
     assert_eq!(report.src, 2);
 }
 #[test]
@@ -26,7 +26,7 @@ fn changing_tempo_preserves_wall_clock_and_pickup() {
         1, 62, 0,
     ]);
     let (song, r) = convert(&data, &Options::default(), "变速").unwrap();
-    assert_eq!(song.notes, vec![(250, 0), (1000, 1)]);
+    assert_eq!(song.notes, vec![(250, 0, 1), (1000, 1, 1)]);
     assert!(r.grid_ok);
     assert_eq!(song.bpm, 80.);
     let fixed = Options {
@@ -35,7 +35,7 @@ fn changing_tempo_preserves_wall_clock_and_pickup() {
     };
     assert_eq!(
         convert(&data, &fixed, "fixed").unwrap().0.notes,
-        vec![(250, 0), (750, 1)]
+        vec![(250, 0, 1), (750, 1, 1)]
     );
 }
 #[test]
@@ -43,7 +43,7 @@ fn encoding_and_octaves() {
     let song = Song {
         name: "花 · 🎼".into(),
         author: "作者".into(),
-        notes: vec![(0, 0), (125, 7), (250, 14)],
+        notes: vec![(0, 0, 1), (125, 7, 1), (250, 14, 1)],
         bpm: 480.,
         pitch_level: 0,
     };

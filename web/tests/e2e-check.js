@@ -172,6 +172,32 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     console.log('numbers PNG', num.readUInt32BE(16), num.readUInt32BE(20));
   }
 
+  // Exercise the actual UI formatter at the 1% boundary.
+  const rates = await ev(`(async () => {
+    const result = [];
+    for (const count of [100, 200]) {
+      const events = [];
+      for (let i = 0; i < count; i++)
+        events.push([i,144,60,90], [i+1,128,60,0]);
+      const data = new DataTransfer();
+      data.items.add(new File([SkyCore.writeMidiFile(events,1920)], "rate.mid"));
+      const input = document.getElementById("file-input");
+      input.files = data.files;
+      input.dispatchEvent(new Event("change"));
+      const btn = document.getElementById("convert-btn");
+      const wait = async () => {
+        for(let n=0;n<100 && btn.disabled;n++) await new Promise(r=>setTimeout(r,20));
+      };
+      await wait();
+      btn.click();
+      await wait();
+      result.push(document.querySelectorAll('#stats .stat-value')[5].textContent);
+    }
+    return result;
+  })()`);
+  console.log('low melody rates:',rates);
+  if (JSON.stringify(rates) !== JSON.stringify(['1%（1/100）','0.5%（1/200）'])) process.exitCode = 1;
+
   console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');
   if (errs.length) process.exitCode = 1;
   ws.close();

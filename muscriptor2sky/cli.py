@@ -26,7 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
     ap.add_argument("input", help="输入 .mid/.midi；或反向模式下的光遇琴谱 .txt")
-    ap.add_argument("-o", "--out", default=None, help="输出路径（默认同名换扩展名）")
+    ap.add_argument("-o", "--out", default=None, help="输出路径（反向转换默认加 -restored.mid）")
+    ap.add_argument("--force", action="store_true", help="允许覆盖已有输出，仍保护输入文件")
     ap.add_argument("-n", "--name", default=None, help="曲名（写入 name 字段）")
     ap.add_argument("-a", "--author", default=None, help="作者（写入 author 字段）")
     ap.add_argument("--arranged", default=None, help="arrangedBy 字段")
@@ -76,10 +77,25 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.out and os.path.exists(args.out) and os.path.samefile(args.input, args.out):
+            raise ValueError("输出不能覆盖输入文件")
         return _convert(args)
     except (ValueError, OSError) as e:
         print("错误: %s" % e, file=sys.stderr)
         return 1
+
+
+def _export_png(source, out, args):
+    try:
+        from .render import RenderOptions, read_sky, save_sheet
+        written = save_sheet(read_sky(source), RenderOptions(), os.path.splitext(out)[0] + ".png",
+                             force=args.force, source=source)
+    except (RuntimeError, OSError, ValueError) as exc:
+        print("[图片] 导出失败: %s" % exc, file=sys.stderr)
+        return 1
+    for path in written:
+        print("已写出: %s" % path)
+    return 0
 
 
 def _convert(args) -> int:
@@ -87,13 +103,13 @@ def _convert(args) -> int:
 
     # ---------------- 反向：琴谱 -> MIDI
     if ext == ".txt":
-        out = args.out or os.path.splitext(args.input)[0] + ".mid"
+        out = args.out or os.path.splitext(args.input)[0] + "-restored.mid"
         info = sky_to_midi(args.input, out, args)
         print(
             "反向转换: %s -> %s（%d 个音, bpm=%s）"
             % (os.path.basename(args.input), out, info["notes"], info["bpm"])
         )
-        return 0
+        return _export_png(args.input, out, args) if args.png else 0
 
     # ---------------- 正向：MIDI -> 琴谱
     out = args.out or os.path.splitext(args.input)[0] + ".txt"
@@ -152,19 +168,6 @@ def _convert(args) -> int:
     print("-" * 78)
     print("已写出: %s" % out)
 
-    if getattr(args, "png", False):
-        png_out = os.path.splitext(out)[0] + ".png"
-        try:
-            from .render import RenderOptions, read_sky, save_sheet
-            written = save_sheet(read_sky(out), RenderOptions(), png_out)
-        except RuntimeError as e:      # Pillow 没装
-            print("[图片] 跳过: %s" % e)
-        except Exception as e:
-            print("[图片] 导出失败: %s" % e)
-        else:
-            for p in written:
-                print("已写出: %s" % p)
-
     if args.verify:
         try:
             v = skyr_parse(out)
@@ -191,7 +194,7 @@ def _convert(args) -> int:
             print("[格式自检] 建议：加 --grid 0.25 重试，或用 --bpm 指定更规整的速度")
         else:
             print("[格式自检] 格式与时间网格检查通过")
-    return 0
+    return _export_png(out, out, args) if args.png else 0
 
 
 if __name__ == "__main__":

@@ -553,7 +553,7 @@ pub fn convert_midi(
                     src_pitch,
                     how,
                 });
-                song.notes.push((ms, key));
+                song.notes.push((ms, key, 1));
             }
         }
     }

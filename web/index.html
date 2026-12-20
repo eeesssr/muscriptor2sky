@@ -488,7 +488,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v2.0.1</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v2.0.2</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
@@ -605,8 +605,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   function pctText(v) {
     var n = num(v);
     if (n === null) return '—';
-    var p = (n >= 0 && n <= 1) ? n * 100 : n;
-    return (Math.round(p * 10) / 10) + '%';
+    return (Math.round(n * 10) / 10) + '%';
   }
 
   /* ---------- 核心脚本可用性 ---------- */

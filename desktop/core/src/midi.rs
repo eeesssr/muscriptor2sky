@@ -63,8 +63,16 @@ pub fn read(data: &[u8]) -> Result<Midi> {
     );
     let size = r.len()?;
     let mut header = Reader(r.take(size)?);
-    let _fmt = header.word()?;
+    let fmt = header.word()?;
     let tracks = header.word()?;
+    ensure!(
+        fmt != 2,
+        "暂不支持 Type 2 MIDI，请先将独立曲目分别导出为 Type 0 或 Type 1"
+    );
+    ensure!(
+        fmt <= 1 && tracks > 0 && (fmt != 0 || tracks == 1),
+        "无效的 MIDI 格式或轨道数"
+    );
     let ppq = header.word()? as i64;
     ensure!(
         (1..=32767).contains(&ppq),
@@ -186,22 +194,6 @@ pub fn write_delta(buf: &mut Vec<u8>, n: i64) -> Result<()> {
     Ok(())
 }
 pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>> {
-    to_midi_layers(
-        song,
-        root,
-        ppq,
-        length,
-        std::iter::repeat_n(1, song.notes.len()),
-    )
-}
-pub fn to_midi_layers(
-    song: &Song,
-    root: i32,
-    ppq: i32,
-    length: f64,
-    layers: impl ExactSizeIterator<Item = u8>,
-) -> Result<Vec<u8>> {
-    ensure!(layers.len() == song.notes.len(), "音符数量与声部不一致");
     ensure!((0..=103).contains(&root), "最低键应为 0 至 103");
     ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
     ensure!(
@@ -213,8 +205,10 @@ pub fn to_midi_layers(
     let tempo = round(60_000_000.0 / song.bpm).clamp(1, 0xffffff);
     let dur = round(length * ppq as f64).max(1);
     let mut events = Vec::new();
-    for (&(ms, k), layer) in song.notes.iter().zip(layers) {
-        let channel = u8::from(layer != 1);
+    for &(ms, k, layer) in &song.notes {
+        // Layers 1..9 use MIDI channels 0..8. Keep layer 0 distinct and avoid drums (9).
+        ensure!(layer <= 9, "琴谱声部应为 0 至 9");
+        let channel = if layer == 0 { 10 } else { layer - 1 };
         ensure!(ms >= 0, "音符时间不能为负");
         let t = round(ms as f64 / (tempo as f64 / 1000.) * ppq as f64);
         ensure!(t < i64::MAX - dur, "琴谱时间过长");

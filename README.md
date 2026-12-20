@@ -1,6 +1,6 @@
 # m2sky 2.0 · muscriptor2sky
 
-**[下载 Windows 桌面版 2.0.1](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe)** · [Python 2.0.1](https://pypi.org/project/muscriptor2sky/) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**[下载 Windows 桌面版 2.0.2](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe)** · [Python 2.0.2](https://pypi.org/project/muscriptor2sky/) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
 [![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
@@ -10,16 +10,16 @@
 
 | 使用方式 | 适用场景 | 开始使用 |
 |---|---|---|
-| [Windows 桌面版 2.0.1](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe)，双击后拖入 MIDI 或 TXT |
-| [网页版 2.0.1](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
-| [Python 2.0.1](https://pypi.org/project/muscriptor2sky/) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
-| [转谱 Skill 2.0.1](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
+| [Windows 桌面版 2.0.2](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.2) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe)，双击后拖入 MIDI 或 TXT |
+| [网页版 2.0.2](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
+| [Python 2.0.2](https://pypi.org/project/muscriptor2sky/) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
+| [转谱 Skill 2.0.2](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
 
 ## Windows 桌面版
 
-[下载 m2sky-2.0.1.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.1/m2sky-2.0.1.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.1) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
+[下载 m2sky-2.0.2.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.2) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
 
-适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号，命令行用法见 `m2sky-2.0.1.exe --help`。
+适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.0.2.exe --help`。
 
 | 浅色 | 深色 |
 |---|---|
@@ -67,7 +67,7 @@
 
 ## 安装 Python 命令行版
 
-使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。已有本地安装包时，在包含 `bundled/` 的目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.0.1"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
+使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。已有本地安装包时，在包含 `bundled/` 的目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.0.2"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
 
 **从 [PyPI](https://pypi.org/project/muscriptor2sky/) 安装或升级**
 
@@ -212,7 +212,8 @@ python -m muscriptor2sky song.mid --root 57
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `-o, --out` | 同名 .txt | 输出路径 |
+| `-o, --out` | 正向同名 TXT，反向加 -restored.mid | 输出路径 |
+| `--force` | 关 | 允许替换已有输出，输入文件仍受保护 |
 | `-n, --name` | 文件名 | 曲名 |
 | `-a, --author` | 空 | 作者 |
 | `--arranged` | 空 | 编曲者(写入 `arrangedBy`) |
@@ -233,6 +234,7 @@ python -m muscriptor2sky song.mid --root 57
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `-o, --out` | 同名 .png | 输出路径 |
+| `--force` | 关 | 允许替换已存在的图片 |
 | `--mode` | `keys` | `keys` 键位谱 / `numbers` 数字谱 |
 | `--scale` | 2 | 缩放倍数 |
 | `--light` | 关 | 白底黑字,适合打印 |
@@ -252,7 +254,7 @@ python -m muscriptor2sky song.mid --root 57
 把琴谱转回 MIDI,用来核对或听听效果:
 
 ```bash
-python -m muscriptor2sky "晴天.txt" -o 晴天.mid
+python -m muscriptor2sky "晴天.txt"  # 生成 晴天-restored.mid
 ```
 
 ---
@@ -429,6 +431,14 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 ---
 
 ## 版本历史
+
+### m2sky 2.0.2（2026-12-20）
+
+- Windows 桌面窗口支持手动和启动时自动检查更新。可关闭自动检查。只有点击下载按钮才会打开 GitHub Releases。
+- 命令行默认保护已有文件。反向输出使用 `-restored.mid`，显式传入 `--force` 才能覆盖旧结果。Python 转换 API 使用 `args.force`，图片 API 使用 `force=True`。
+- 保留 TXT 声部编号，反向 MIDI 将声部 1–9 分配给通道 0–8，声部 0 分配给通道 10，避开打击乐通道。独立曲目 Type 2 MIDI 会提示拆分。
+- 格式自检覆盖全部曲目，拒绝负数和非整数毫秒。返回的统计仍对应第一首曲目。
+- 修复网页低百分比显示和隐藏标题后图例消失的问题。明确请求 PNG 时，导出失败返回非零退出码，保留已写出的琴谱。
 
 ### m2sky 2.0.1 全平台（2026-12-20）
 

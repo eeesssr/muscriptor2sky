@@ -3,6 +3,7 @@ mod cli;
 mod gui;
 mod jobs;
 mod render;
+mod update;
 use std::path::PathBuf;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, INVALID_HANDLE_VALUE},

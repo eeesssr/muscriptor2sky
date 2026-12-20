@@ -1,6 +1,6 @@
 [package]
 name = "m2sky"
-version = "2.0.1"
+version = "2.0.2"
 edition = "2024"
 license = "MIT"
 
@@ -13,7 +13,7 @@ slint = { version = "=1.19.1", default-features=false, features=["std", "unstabl
 rfd = {version="0.15", default-features=false}
 png = "0.18"
 clap = {version="4",features=["derive"]}
-windows-sys = {version="0.61",features=["Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_System_Console","Win32_System_Threading","Win32_Foundation","Win32_System_Registry","Win32_System_Diagnostics_ToolHelp"]}
+windows-sys = {version="0.61",features=["Win32_Networking_WinHttp","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_System_Console","Win32_System_Threading","Win32_Foundation","Win32_System_Registry","Win32_System_Diagnostics_ToolHelp"]}
 
 [build-dependencies]
 winresource = "0.1"

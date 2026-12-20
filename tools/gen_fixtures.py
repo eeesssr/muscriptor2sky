@@ -674,6 +674,7 @@ def _run_one(midi_path: str, slug: str, opts: dict) -> dict:
     fd, out_path = tempfile.mkstemp(suffix=".txt")
     os.close(fd)
     try:
+        args.force = True  # mkstemp reserved this private path
         core.write_sky(out_path, notes, args, info)
         with open(out_path, "rb") as f:
             raw = f.read()

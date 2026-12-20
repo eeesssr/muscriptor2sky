@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .core import DEGREE_NAMES, read_sky
+from ._output import output_file
 
 # ============================================================ 常量
 
@@ -455,8 +456,6 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 _draw_text(d, (margin + bar_num_w, y), title,
                            _font(int(m["fs_title"])), colors["fg"], anchor="la", max_width=text_w)
 
-                if opts.mode == "keys" and opts.legend:
-                    _draw_legend(d, m, colors, width - margin - legend_w, y)
                 y += m["fs_title"] * 1.7
 
                 bpm = float(song.get("bpm") or 300.0)
@@ -474,6 +473,9 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 _draw_text(d, (margin + bar_num_w, y), " · ".join(bits),
                            _font(int(m["fs_meta"])), colors["dim"], anchor="la", max_width=text_w)
                 y += m["fs_meta"] * 2.0 + 12.0 * s
+
+            if top == 0 and legend_w:
+                _draw_legend(d, m, colors, width - margin - legend_w, margin)
 
             row_y = row_top - top
             for row_idx in range(start + first, start + r + 1):
@@ -598,7 +600,7 @@ def _save_png(f, bands, img, height, last):
 
 
 def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
-               out: str = "sheet.png") -> List[str]:
+               out: str = "sheet.png", *, force=False, source=None) -> List[str]:
     """渲染并写文件，返回实际写出的路径列表。"""
     opts = opts or RenderOptions()
     if not songs:
@@ -614,10 +616,10 @@ def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
             if len(songs) > 1 or pages > 1:
                 path = "%s-%d%s" % (base, len(written) + 1, ext)
             try:
-                if last:
-                    img.save(path, format="PNG", compress_level=6)
-                else:
-                    with open(path, "wb") as f:
+                with output_file(path, source=source, force=force) as f:
+                    if last:
+                        img.save(f, format="PNG", compress_level=6)
+                    else:
                         _save_png(f, bands, img, height, last)
             finally:
                 img.close()
@@ -635,6 +637,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("input", help="SkyStudio 琴谱 .txt（UTF-16LE / UTF-8 均可）")
     ap.add_argument("-o", "--out", default=None, help="输出 PNG 路径（默认同名换扩展名）")
+    ap.add_argument("--force", action="store_true", help="允许覆盖已有输出，仍保护输入文件")
     ap.add_argument("--mode", choices=("keys", "numbers"), default="keys",
                     help="keys=键位谱（5x3 键盘，默认）| numbers=数字谱（简谱）")
     ap.add_argument("--scale", type=float, default=2.0, help="缩放倍数，默认 2")
@@ -679,11 +682,8 @@ def main(argv=None) -> int:
     )
     out = args.out or (os.path.splitext(args.input)[0] + ".png")
     try:
-        written = save_sheet(songs, opts, out)
-    except RuntimeError as e:
-        print("错误: %s" % e, file=sys.stderr)
-        return 1
-    except ValueError as e:
+        written = save_sheet(songs, opts, out, force=args.force, source=args.input)
+    except (RuntimeError, OSError, ValueError) as e:
         print("错误: %s" % e, file=sys.stderr)
         return 1
 

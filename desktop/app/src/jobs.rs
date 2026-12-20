@@ -21,6 +21,7 @@ pub struct Job {
     pub png_only: bool,
     pub image: render::Layout,
     pub gui: bool,
+    pub force: bool,
 }
 pub struct Done {
     pub summary: String,
@@ -43,35 +44,50 @@ fn basename(p: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
-fn write_file(input: &Path, path: &Path, data: &[u8], unique: bool) -> Result<PathBuf> {
+fn write_file(
+    input: &Path,
+    path: &Path,
+    data: &[u8],
+    unique: bool,
+    force: bool,
+) -> Result<PathBuf> {
     let mut target = path.to_owned();
     for n in 2..=10000 {
-        if !unique && target.exists() {
+        if force && target.exists() {
             ensure!(
                 input.canonicalize()? != target.canonicalize()?,
                 "输出不能覆盖输入文件"
             );
         }
-        let mut file = match fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .create_new(unique)
-            .truncate(!unique)
-            .open(&target)
-        {
+        // Use a sibling file when replacing a result, never truncate a linked source.
+        let pending = if force {
+            target.with_file_name(format!(".m2sky-{}-{n}.tmp", std::process::id()))
+        } else {
+            target.clone()
+        };
+        let mut file = match fs::File::create_new(&pending) {
             Ok(f) => f,
             Err(e) if unique && e.kind() == std::io::ErrorKind::AlreadyExists => {
                 target = path.with_file_name(format!("{} ({n}).{}", basename(path), ext(path)));
                 continue;
             }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if force {
+                    continue;
+                }
+                bail!("输出已存在 {}，请改名或使用 --force", target.display());
+            }
             Err(e) => return Err(e).with_context(|| format!("无法写入 {}", target.display())),
         };
         if let Err(e) = file.write_all(data).and_then(|_| file.flush()) {
             drop(file);
-            if unique {
-                let _ = fs::remove_file(&target);
-            }
+            let _ = fs::remove_file(&pending);
             return Err(e).context("保存失败，请检查磁盘空间");
+        }
+        drop(file);
+        if force && let Err(e) = fs::rename(&pending, &target) {
+            let _ = fs::remove_file(&pending);
+            return Err(e).with_context(|| format!("无法替换 {}", target.display()));
         }
         return Ok(target);
     }
@@ -96,13 +112,23 @@ impl Job {
             "txt"
         };
         let mut dest = self.out.clone().unwrap_or_else(|| {
-            let p = input.with_extension(suffix);
+            let p = if reverse && !self.png_only && !self.gui {
+                input.with_file_name(format!("{}-restored.mid", basename(input)))
+            } else {
+                input.with_extension(suffix)
+            };
             if let Some(folder) = &self.folder {
                 folder.join(p.file_name().unwrap())
             } else {
                 p
             }
         });
+        if !self.gui && dest.exists() {
+            ensure!(
+                input.canonicalize()? != dest.canonicalize()?,
+                "输出不能覆盖输入文件"
+            );
+        }
         if ext(&dest) != suffix && !(suffix == "mid" && ext(&dest) == "midi") {
             dest.as_mut_os_string().push(format!(".{suffix}"))
         }
@@ -116,7 +142,7 @@ impl Job {
             summary = format!("{} 个音符  ·  {} BPM", s.notes.len(), number(s.bpm));
             if !self.png_only {
                 let bytes = core::to_midi(s, self.opts.root, self.ppq, self.length)?;
-                paths.push(write_file(input, &dest, &bytes, self.gui)?);
+                paths.push(write_file(input, &dest, &bytes, self.gui, self.force)?);
                 detail.push_str(&format!(
                     "琴谱 → MIDI    {summary}\nPPQ {}   音长 {} 拍\n",
                     self.ppq, self.length
@@ -145,7 +171,7 @@ impl Job {
             }
             if !self.png_only {
                 let bytes = core::encode(&song, &self.opts)?;
-                let out = write_file(input, &dest, &bytes, self.gui)?;
+                let out = write_file(input, &dest, &bytes, self.gui, self.force)?;
                 if self.verify {
                     let check = core::decode(&fs::read(&out)?)?;
                     ensure!(
@@ -176,7 +202,7 @@ impl Job {
                         } else {
                             base.clone()
                         };
-                        paths.push(write_file(input, &p, png, self.gui)?);
+                        paths.push(write_file(input, &p, png, self.gui, self.force)?);
                         Ok(())
                     })
                     .with_context(|| {

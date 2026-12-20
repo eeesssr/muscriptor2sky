@@ -120,9 +120,9 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                 author: o.author.clone(),
                 bpm,
                 pitch_level: o.pitch_level,
-                notes: notes.iter().map(|&(t, k, _)| (t, k)).collect(),
+                notes,
             };
-            Output::binary(core::encode_layers(&song, &o, notes.iter().map(|n| n.2))?)
+            Output::binary(core::encode(&song, &o)?)
         }
         ReadSky => {
             #[derive(Serialize)]
@@ -144,7 +144,11 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                         bpm: s.bpm,
                         bits_per_page: bits,
                         pitch_level: s.pitch_level,
-                        notes: s.notes.into_iter().map(|(t, k)| (t, 1, k)).collect(),
+                        notes: s
+                            .notes
+                            .into_iter()
+                            .map(|(t, k, layer)| (t, layer, k))
+                            .collect(),
                     })
                     .collect::<Vec<_>>(),
             )
@@ -162,15 +166,12 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                 author: String::new(),
                 bpm,
                 pitch_level: 0,
-                notes: notes.iter().map(|&(t, _, k)| (t, k)).collect(),
+                notes: notes
+                    .into_iter()
+                    .map(|(t, layer, k)| (t, k, layer))
+                    .collect(),
             };
-            Output::binary(midi::to_midi_layers(
-                &song,
-                root,
-                ppq,
-                len,
-                notes.iter().map(|n| n.1),
-            )?)
+            Output::binary(core::to_midi(&song, root, ppq, len)?)
         }
         Verify => Output::data(core::verify(input)?),
         Preview(notes) => {
@@ -186,7 +187,7 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                 author: String::new(),
                 bpm: 300.,
                 pitch_level: 0,
-                notes,
+                notes: notes.into_iter().map(|(t, k)| (t, k, 1)).collect(),
             };
             Output::data(core::preview(&song, usize::MAX))
         }

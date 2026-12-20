@@ -18,6 +18,7 @@ struct Preferences {
     folder: String,
     format: i32,
     theme: i32,
+    auto_update: bool,
     trans: i32,
     pitch: i32,
     encoding: i32,
@@ -49,6 +50,7 @@ impl Default for Preferences {
             folder: String::new(),
             format: 0,
             theme: 0,
+            auto_update: true,
             trans: 0,
             pitch: 0,
             encoding: 0,
@@ -88,6 +90,7 @@ impl Preferences {
             folder: w.get_folder().to_string(),
             format: w.get_opt_format(),
             theme: w.get_opt_theme(),
+            auto_update: w.get_auto_update(),
             trans: w.get_opt_trans(),
             pitch: w.get_opt_pitch(),
             encoding: w.get_opt_encoding(),
@@ -114,6 +117,7 @@ impl Preferences {
         }
     }
     fn show(&self, w: &MainWindow) {
+        w.set_auto_update(self.auto_update);
         w.set_folder(self.folder.as_str().into());
         w.set_opt_format(self.format.clamp(0, 4));
         w.set_opt_theme(self.theme.clamp(0, 2));
@@ -283,6 +287,7 @@ impl Preferences {
             png_only: only,
             image: render,
             gui: true,
+            force: false,
         })
     }
 }
@@ -468,6 +473,33 @@ fn convert_all(w: &MainWindow, paths: Vec<PathBuf>, last: Rc<RefCell<PathBuf>>) 
     });
 }
 
+fn check_update(w: &MainWindow) {
+    if w.get_checking() {
+        return;
+    }
+    w.set_checking(true);
+    w.set_update_message("正在检查 GitHub Releases…".into());
+    let weak = w.as_weak();
+    std::thread::spawn(move || {
+        let result = crate::update::check();
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            w.set_checking(false);
+            let message = match result {
+                Ok(Some(tag)) => {
+                    w.set_update_tag(tag.as_str().into());
+                    format!("发现新版本 {}", tag.trim_start_matches("desktop-"))
+                }
+                Ok(None) => {
+                    w.set_update_tag("".into());
+                    "当前已是最新版本".to_owned()
+                }
+                Err(e) => e.to_string(),
+            };
+            w.set_update_message(message.into());
+        });
+    });
+}
+
 pub fn run(files: Vec<PathBuf>) -> Result<()> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
@@ -483,6 +515,26 @@ pub fn run(files: Vec<PathBuf>) -> Result<()> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     prefs.show(&w);
+    w.set_app_version(env!("CARGO_PKG_VERSION").into());
+    let a = w.as_weak();
+    w.on_check_update(move || check_update(&a.unwrap()));
+    let a = w.as_weak();
+    w.on_open_release(move || {
+        let w = a.unwrap();
+        if let Err(e) = crate::update::open(w.get_update_tag().as_str()) {
+            w.set_update_message(e.to_string().into());
+        }
+    });
+    let a = w.as_weak();
+    w.on_save_auto_update(move || {
+        let w = a.unwrap();
+        if Preferences::read(&w).save().is_err() {
+            w.set_update_message("无法保存自动检查设置".into());
+        }
+    });
+    if prefs.auto_update {
+        check_update(&w);
+    }
     w.on_short_folder(|path| {
         let len = path.chars().count();
         if len <= 20 {
@@ -551,6 +603,7 @@ pub fn run(files: Vec<PathBuf>) -> Result<()> {
         let w = a.unwrap();
         Preferences {
             theme: w.get_opt_theme(),
+            auto_update: w.get_auto_update(),
             format: w.get_opt_format(),
             folder: w.get_folder().to_string(),
             ..Default::default()

@@ -683,3 +683,25 @@ test('WASM 拒绝非法输入后仍可使用同一个实例', () => {
   assert.equal(S.readSky(res.bytes)[0].bitsPerPage, 12);
   assert.equal(JSON.parse(res.text)[0].name, '测试');
 });
+
+
+test('多声部保留前缀并输出独立非鼓通道', () => {
+  const S = core();
+  const notes = [1, 2, 3, 9, 0].map((layer, key) => ({ layer, time: 500 * key, key }));
+  const songs = S.readSky(S.writeSky(notes, {}, {bpm:120}).bytes);
+  assert.deepStrictEqual(songs[0].notes, notes.map(n => [n.time, n.layer, n.key]));
+  const midi = S.readMidi(S.skyToMidi(songs));
+  assert.deepStrictEqual(midi.notes.map(n => n.ch), [0,1,2,8,10]);
+  assert.throws(() => S.writeSky([{time:0, key:0, layer:10}]));
+});
+
+test('拒绝独立曲目 MIDI、负小数和后续曲目越界键', () => {
+  const S = core();
+  const midi = S.writeMidiFile([[0,144,60,80],[240,128,60,0]],480);
+  midi[9] = 2;
+  assert.throws(() => S.convert(midi), /Type 2/);
+  const song = (time, key) => ({ songNotes: [{time, key}] });
+  for (const data of [[song(-0.5,'1Key0')], [song(0,'1Key0'), song(0,'1Key16')]]) {
+    assert.throws(() => S.skyrParse(S.utf16le(JSON.stringify(data))));
+  }
+});

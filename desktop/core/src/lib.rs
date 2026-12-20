@@ -80,7 +80,8 @@ pub struct Song {
     pub author: String,
     pub bpm: f64,
     pub pitch_level: i32,
-    pub notes: Vec<(i64, usize)>,
+    /// Milliseconds, zero-based key, single-digit SkyStudio layer.
+    pub notes: Vec<(i64, usize, u8)>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,18 +105,12 @@ struct Event {
 }
 
 pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
-    encode_layers(song, o, std::iter::repeat_n(1, song.notes.len()))
-}
-pub fn encode_layers(
-    song: &Song,
-    o: &Options,
-    layers: impl ExactSizeIterator<Item = u8>,
-) -> Result<Vec<u8>> {
-    ensure!(layers.len() == song.notes.len(), "音符数量与声部不一致");
     ensure!(song.bpm.is_finite() && song.bpm > 0., "BPM 必须大于 0");
     ensure!(
-        song.notes.iter().all(|&(t, k)| t >= 0 && k < 15),
-        "音符时间或键位超出范围"
+        song.notes
+            .iter()
+            .all(|&(t, k, layer)| t >= 0 && k < 15 && layer <= 9),
+        "音符时间、键位或声部超出范围"
     );
     ensure!(
         (0..12).contains(&song.pitch_level) && o.bits_per_page > 0,
@@ -135,8 +130,7 @@ pub fn encode_layers(
         song_notes: song
             .notes
             .iter()
-            .zip(layers)
-            .map(|(&(time, k), layer)| Event {
+            .map(|&(time, k, layer)| Event {
                 time,
                 key: format!("{layer}Key{k}"),
             })
@@ -186,7 +180,7 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
     };
     ensure!(!items.is_empty(), "琴谱中没有曲目");
     let mut songs = vec![];
-    for v in items.iter().take(if strict { 1 } else { items.len() }) {
+    for v in items {
         ensure!(
             !v["isEncrypted"].as_bool().unwrap_or(false),
             "无法读取加密琴谱"
@@ -204,17 +198,22 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
             .as_array()
             .context("未找到 songNotes，请选择光遇琴谱 TXT")?
         {
+            let mut layer = 1;
             let k = if let Some(s) = n["key"].as_str() {
                 let num = match s.split_once("Key") {
                     Some((prefix, rest))
                         if prefix.is_empty()
                             || (prefix.len() == 1 && prefix.as_bytes()[0].is_ascii_digit()) =>
                     {
+                        if !prefix.is_empty() {
+                            layer = prefix.as_bytes()[0] - b'0';
+                        }
                         rest
                     }
                     _ if strict => bail!("无法识别按键 {s}"),
                     _ => s,
                 };
+                ensure!(num.bytes().all(|c| c.is_ascii_digit()), "无法识别按键 {s}");
                 num.parse::<usize>().ok()
             } else {
                 ensure!(!strict, "无法识别琴谱按键");
@@ -225,10 +224,13 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
             let ms = n["time"]
                 .as_i64()
                 .or_else(|| n["time"].as_str()?.parse().ok())
-                .or_else(|| n["time"].as_f64().map(|x| x as i64))
+                .or_else(|| {
+                    let x = n["time"].as_f64()?;
+                    (x >= 0. && x < i64::MAX as f64 && x.fract() == 0.).then_some(x as i64)
+                })
                 .context("音符时间无效")?;
             ensure!(ms >= 0, "音符时间不能为负");
-            notes.push((ms, k));
+            notes.push((ms, k, layer));
         }
         ensure!(!notes.is_empty(), "琴谱中没有音符");
         ensure!(
@@ -275,7 +277,7 @@ pub fn preview(song: &Song, limit: usize) -> String {
     out
 }
 
-/// Re-read a generated sheet, including its initial rest and simultaneous notes.
+/// Validate every song. Report first-song statistics for API compatibility.
 pub fn verify(raw: &[u8]) -> Result<serde_json::Value> {
     let encoding = match raw {
         [255, 254, ..] => "UTF-16LE(BOM)",

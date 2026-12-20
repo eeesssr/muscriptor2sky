@@ -87,6 +87,14 @@ export component MainWindow inherits Window {
     background: C.canvas;
     min-width: 500px; preferred-width: 578px; max-width: 920px;
     min-height: 476px; preferred-height: 578px; max-height: 920px;
+    in property <string> app-version;
+    in property <bool> checking;
+    in property <string> update-message: "可手动检查 GitHub Releases";
+    in property <string> update-tag;
+    in-out property <bool> auto-update: true;
+    callback check-update();
+    callback open-release();
+    callback save-auto-update();
     in-out property <int> page: 0;
     in-out property <bool> busy;
     in-out property <bool> hovering;
@@ -160,6 +168,10 @@ export component MainWindow inherits Window {
             Label {
                 text: root.page == 1 ? "高级选项" : root.page == 2 ? "转换详情" : root.page == 3 ? "关于 m2sky" : "乐谱转换";
                 font-size: 23px; font-weight: 700; horizontal-stretch: 1;
+            }
+            if root.page == 0 && root.update-tag != "": Action {
+                width: 98px; text: "有新版本"; framed: true; hint: "查看新版本";
+                clicked => {root.page = 3;}
             }
             if root.page == 0: Action {
                 glyph: C.dark ? @image-url("sun.svg") : @image-url("moon.svg"); width: 34px;
@@ -277,7 +289,7 @@ export component MainWindow inherits Window {
                     color: root.status == 2 ? (C.dark ? #ff9999 : #b32424) : C.muted; font-size: 12px; horizontal-stretch: 1; }
                 if root.details != "": Action { text: "详情"; width: 42px; clicked => {root.page = 2;} }
                 if root.status == 1 || root.status == 3: Action { text: "打开目录"; width: 78px; framed: true; clicked => {root.open-folder();} }
-                if root.status == 0 && !root.busy: Label { text: "v2.0.1"; color: C.muted; font-size: 12px; horizontal-stretch: 0; }
+                if root.status == 0 && !root.busy: Label { text: "v" + root.app-version; color: C.muted; font-size: 12px; horizontal-stretch: 0; }
             }
         }
 
@@ -347,18 +359,37 @@ CheckBox {text: "标注小节号"; checked <=> root.opt-bar-nums;} }
         }
         if root.page == 3: Card {
             VerticalLayout {
-                alignment: start; padding: 22px; spacing: 12px;
+                padding: root.compact ? 14px : 20px;
+                spacing: root.compact ? 6px : 10px;
                 HorizontalLayout {
-                    height: 48px; spacing: 12px;
-                    Image {source: @image-url("logo.svg"); width: 48px; image-fit: contain;}
-                    Label {text: "m2sky  2.0.1"; font-size: 20px; font-weight: 600;}
+                    height: 44px; spacing: 12px;
+                    Image {source: @image-url("logo.svg"); width: 44px; image-fit: contain;}
+                    Label {text: "m2sky  " + root.app-version; font-size: 20px; font-weight: 600; horizontal-stretch: 1;}
+                    Action { width: 104px; framed: true; enabled: !root.checking;
+                        text: root.checking ? "检查中…" : "检查更新";
+                        clicked => { root.check-update(); }
+                    }
                 }
-                Label {text: "拖入 MIDI 生成光遇 15 键琴谱，拖入 SkyStudio TXT 还原 MIDI。支持同时选择多个文件，也可导出键位谱和数字谱。"; wrap: word-wrap; height: 66px;}
-                Label {text: "文件在本机处理。遇到同名文件，窗口会自动添加序号。用 m2sky.exe --help 查看命令，--licenses 查看开源许可。"; wrap: word-wrap; height: 62px; color: C.muted; font-size: 13px;}
+                HorizontalLayout {
+                    height: 36px; spacing: 6px;
+                    Label {text: root.update-message; color: root.update-tag != "" ? C.blue : C.muted;
+                        font-size: 13px; horizontal-stretch: 1; wrap: word-wrap;}
+                    Action { width: 124px; main: root.update-tag != ""; framed: root.update-tag == "";
+                        text: root.update-tag != "" ? "前往下载" : "打开 Releases";
+                        clicked => { root.open-release(); }
+                    }
+                }
+                CheckBox { text: "启动时自动检查更新"; checked <=> root.auto-update;
+                    toggled => {root.save-auto-update();}
+                }
+                Label {text: "检查更新仅访问 GitHub。乐谱在本机处理，下载由你确认。"; height: 24px; color: C.muted; font-size: 12px;}
+                Rule {}
                 HorizontalLayout {
                     height: 36px; spacing: 22px; Label {text: "外观"; width: 70px;}
                     ComboBox { model: ["跟随系统","浅色","深色"]; current-index <=> root.opt-theme; selected(v) => { root.set-theme(self.current-index); } }
                 }
+                Label {text: "拖入 MIDI 或 TXT 批量转换，同名文件自动编号。命令行帮助请用 --help，开源许可请用 --licenses。"; wrap: word-wrap; height: 46px; color: C.muted; font-size: 13px;}
+                Rectangle { vertical-stretch: 1; }
                 AboutSlint { height: 92px; }
             }
         }

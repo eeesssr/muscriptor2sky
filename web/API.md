@@ -1,4 +1,4 @@
-# 网页版 API · m2sky 2.0.1
+# 网页版 API · m2sky 2.0.2
 
 `web/sky-core.js` 是包含 Rust WebAssembly 模块的经典脚本。`tools/build_web.py` 从 `desktop/core`、`bindings/lib.rs` 和 `bindings/sky-core.js` 构建它。运行时不需要额外请求 WASM 文件，支持 `file://` 和 Node。加载时同步初始化，失败时网页展示错误提示。
 
@@ -59,6 +59,9 @@ fs.writeFileSync(result.fileName, result.bytes);
 - `gridOk` 检查不同起音的间隔公约数是否至少为 2 ms 且等于 `60000 / bpm`，首音留白单独处理。单一时刻按所选格长校验。
 - 同时刻同键先合并再裁剪，`maxPoly` 为 0 时不限。虚音只在剩余名额足够时整组补齐。
 - `srcPitch` 保存合并后胜出音符的原始 MIDI 音高，额外虚音为 0。`playability` 是裁剪前主旋律移调后无需半音吸附的百分比。
+
+- `readSky` 保留 0–9 的声部编号，省略前缀时为 1。反向 MIDI 将 1–9 映射到通道 0–8，0 映射到通道 10。
+- `skyrParse` 校验每首曲目并返回首曲统计。时间必须是非负整数毫秒。Type 2 MIDI 需要先拆成独立文件。
 
 ## 数据结构
 

@@ -247,3 +247,14 @@ test('renderSong 在没有 document 时报错，而不是静默失败', () => {
 test('渲染器与 WASM 同版本', () => {
   assert.equal(R.VERSION, require('../sky-core.js').VERSION);
 });
+
+
+test('隐藏元数据时仍绘制图例，分页分段只在首段绘制', () => {
+  const sheet = song(series(256, 250));
+  const plan = R.plan(sheet, {meta:false,legend:true,barNumbers:false});
+  const labels = [];
+  const ctx = { fillText: text => labels.push(text), fillRect(){}, strokeRect(){}, save(){}, restore(){} };
+  const canvas = {getContext: () => ctx};
+  for (const strip of R.pageStrips(plan, 0)) R.drawPage(canvas, sheet, plan, 0, strip);
+  assert.equal(labels.length, 15);
+});
