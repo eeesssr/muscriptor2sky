@@ -16,6 +16,12 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'desktop/core/**'
+      - 'bindings/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tools/build_web.py'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -33,6 +39,18 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: 构建并验证共享 Rust 内核
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
+          python3 tools/build_web.py
+          node --test web/tests/core.test.js web/tests/render.test.js
+
       - name: 组装发布目录（web/ 内容铺到根）
         run: |
           set -euo pipefail
@@ -41,7 +59,7 @@ jobs:
           mkdir -p "$PUBLISH_DIR"
           # 注意 web/. 结尾的点：复制的是目录内容，不是目录本身
           cp -R web/. "$PUBLISH_DIR"/
-          # tests/ 是开发期的一致性测试（含 12 个夹具 JSON，约 130 KB），
+          # tests/ 是开发期的一致性测试（含 13 个夹具 JSON），
           # 线上用不到，不进部署包。测试仍然在 tests.yml 里跑。
           rm -rf "$PUBLISH_DIR/tests"
           # Jekyll 会忽略下划线开头的文件/目录，放一个 .nojekyll 关掉它
