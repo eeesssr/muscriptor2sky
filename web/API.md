@@ -1,4 +1,4 @@
-# 网页版 API · m2sky 2.0.2
+# 网页版 API · m2sky 2.1.0
 
 `web/sky-core.js` 是包含 Rust WebAssembly 模块的经典脚本。`tools/build_web.py` 从 `desktop/core`、`bindings/lib.rs` 和 `bindings/sky-core.js` 构建它。运行时不需要额外请求 WASM 文件，支持 `file://` 和 Node。加载时同步初始化，失败时网页展示错误提示。
 

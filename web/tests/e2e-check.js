@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const WEB_DIR = path.resolve(__dirname, '..');
 const MIDI = path.resolve(__dirname, '..', '..', 'examples', 'flower-dance', 'input.mid');
 const DL = path.join(os.tmpdir(), 'sky-dl-' + Date.now());
@@ -57,7 +57,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await send('Runtime.enable');
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
 
-  const url = 'file:///' + (process.env.M2SKY_TEST_HTML || path.join(WEB_DIR, 'index.html')).replace(/\\/g, '/');
+  const url = process.env.M2SKY_TEST_URL ||
+    require('url').pathToFileURL(process.env.M2SKY_TEST_HTML || path.join(WEB_DIR, 'index.html')).href;
   await send('Page.navigate', { url: url });
   await sleep(2200);
 
@@ -186,9 +187,40 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     console.log('numbers PNG', num.readUInt32BE(16), num.readUInt32BE(20));
   }
 
+  // 浏览器既可能静默拦截，也可能直接抛错。两种情况下都需要手动保存入口。
+  const fallback = await ev(`(async () => {
+    const link = document.getElementById('img-open');
+    const available = async () => {
+      if (link.hidden || link.target !== '_blank' || !link.href.startsWith('blob:')) return false;
+      const png = await (await fetch(link.href)).blob();
+      return png.type === 'image/png' && png.size > 0;
+    };
+    if (!await available()) return false;
+    const previous = link.href;
+    const original = HTMLAnchorElement.prototype.click;
+    const button = document.getElementById('img-btn');
+    try {
+      HTMLAnchorElement.prototype.click = () => { throw new Error('download blocked'); };
+      button.click();
+      for (let i = 0; i < 140 && button.disabled; i++) await new Promise(r => setTimeout(r, 150));
+    } finally {
+      HTMLAnchorElement.prototype.click = original;
+    }
+    return !button.disabled && document.getElementById('img-note').textContent.includes('自动下载失败')
+      && previous !== link.href && await available();
+  })()`);
+  if (fallback !== true) {
+    console.error('FAIL: 图片下载失败提示或手动保存链接不可用', fallback);
+    process.exitCode = 1;
+  }
+
   // 复用同一曲目，确认强制恒速后不再显示原曲变速范围。
   await ev('document.getElementById("opt-bpm").value = "120"');
   await checkFlowerDanceTempo('强制恒速 BPM', '120', false);
+  if (await ev('document.querySelector("#img-open[hidden]:not([href])") !== null') !== true) {
+    console.error('FAIL: 重新转换后旧图片链接未清除');
+    process.exitCode = 1;
+  }
   await ev('document.getElementById("opt-bpm").value = ""');
 
   // Exercise the actual UI formatter at the 1% boundary.

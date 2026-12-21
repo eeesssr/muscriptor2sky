@@ -14,7 +14,7 @@ Node 22+ 内置了 `WebSocket` 和 `fetch`，够用了。
 
 ## 跑法
 
-需要本机装了 Chrome（Edge 也行，改一下路径）。
+需要本机安装 Chrome 或兼容的 Chromium 浏览器。默认使用 Windows 的 Chrome 安装路径，可用环境变量 `CHROME_PATH` 指定其他可执行文件。若浏览器禁用本地文件，可从 `web/` 启动本地 HTTP 服务并将 `M2SKY_TEST_URL` 指向测试页面。
 
 ```bash
 node web/tests/browser-check.js
@@ -33,14 +33,14 @@ node web/tests/e2e-check.js
 预期输出：
 
 ```
-loaded: {"core":"object","render":"object","coreVer":"2.0.2","renderVer":"2.0.2"}
+loaded: {"core":"object","render":"object","coreVer":"2.1.0","renderVer":"2.1.0"}
 converted: {"notes":2242,"name":"test.txt"}
 render keys: {"pages":1,"sizes":["1068x18352"]}
 render numbers: {"pages":1,"first":"708x21343"}
 toBlob: {"size":...,"type":"image/png"}
 ```
 
-PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。
+PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。模拟浏览器拒绝自动下载时，手动保存链接应仍可读取 PNG。重新转换后旧链接应移除。
 
 尺寸要和 `sky2png --scale 2` 的输出对得上，否则说明
 JS 移植和 Python 版跑偏了。

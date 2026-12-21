@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const WEB_DIR = path.resolve(__dirname, '..');
 const MIDI = path.resolve(__dirname, '..', '..', 'examples', 'flower-dance', 'input.mid');
 
@@ -56,7 +56,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await send('Runtime.enable');
   await send('Log.enable');
 
-  const url = 'file:///' + path.join(WEB_DIR, 'index.html').replace(/\\/g, '/');
+  const url = process.env.M2SKY_TEST_URL ||
+    require('url').pathToFileURL(process.env.M2SKY_TEST_HTML || path.join(WEB_DIR, 'index.html')).href;
   await send('Page.navigate', { url: url });
   await sleep(2500);
 

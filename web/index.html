@@ -216,6 +216,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 }
 .img-export .result-actions { margin-top: 14px; }
 #img-note { min-height: 1em; }
+#img-open { display: inline-block; padding: 10px 0; color: var(--accent-strong); }
 
 .foot { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 13px; }
 .foot p { margin: 4px 0; }
@@ -422,8 +423,9 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       </div>
       <div class="result-actions">
         <button id="img-btn" type="button" class="btn" disabled>生成图片</button>
-        <span id="img-note" class="tiny"></span>
+        <span id="img-note" class="tiny" role="status"></span>
       </div>
+      <a id="img-open" target="_blank" rel="noopener" hidden>打开图片，长按保存</a>
     </div>
   </section>
 
@@ -488,15 +490,15 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v2.0.2</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v2.1.0</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
 </div>
 
 <!-- 与 sw.js 的 CACHE_VERSION 同步。升级时旧 SW 仍可能控制本次导航。 -->
-<script src="sky-core.js?v=2.0.2-2" onerror="window.__skyCoreLoadFailed = true"></script>
-<script src="sky-render.js?v=2.0.2-2" onerror="window.__skyRenderLoadFailed = true"></script>
+<script src="sky-core.js?v=2.1.0" onerror="window.__skyCoreLoadFailed = true"></script>
+<script src="sky-render.js?v=2.1.0" onerror="window.__skyRenderLoadFailed = true"></script>
 <script>
 (function () {
   'use strict';
@@ -535,6 +537,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     downloadBtn: byId('download-btn'),
     imgBtn: byId('img-btn'),
     imgNote: byId('img-note'),
+    imgOpen: byId('img-open'),
     imgLight: byId('img-light'),
     imgSplit: byId('img-split'),
     coreWarn: byId('core-warn'),
@@ -672,6 +675,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       return;
     }
     var previousName = state.file && baseName(state.file.name);
+    clearImageLink();
     state.file = file;
     state.result = null;
     state.renderSong = null;
@@ -703,6 +707,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   }
 
   function resetAll() {
+    clearImageLink();
     state.file = null;
     state.bytes = null;
     state.result = null;
@@ -783,6 +788,9 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     if (!st.ok) { showCoreWarn(st.missing); return; }
     if (!state.bytes) { showError('请先选择一个 .mid 文件。'); return; }
     hideError();
+    clearImageLink();
+    state.renderSong = null;
+    els.imgBtn.disabled = true;
     var input = state.bytes;
     setBusy(true);
     setTimeout(function () {
@@ -891,7 +899,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     var info = r.info || {};
     var parts = [];
     var tempo = info.tempo;
-    if (tempo && tempo.min !== tempo.max) {
+    if (tempo && bpmText(tempo.min) !== bpmText(tempo.max)) {
       parts.push('速度范围 ' + bpmText(tempo.min) + '–' + bpmText(tempo.max) + ' BPM');
     }
     var st = info.stat;
@@ -931,7 +939,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     els.stats.appendChild(statEl('移调', transposeText(info.transpose)));
     var tempo = info.tempo;
     var tempoLabel = tempo && tempo.forced ? '强制恒速 BPM' :
-      tempo && tempo.min !== tempo.max ? '起始 BPM（变速）' : 'MIDI BPM';
+      tempo && bpmText(tempo.min) !== bpmText(tempo.max) ? '起始 BPM（变速）' : 'MIDI BPM';
     els.stats.appendChild(statEl(tempoLabel, bpmText(tempo && tempo.initial)));
     els.stats.appendChild(statEl('旋律可弹性', pctText(info.playability)));
     els.stats.appendChild(statEl('主旋律保留', melodyText(info.melody)));
@@ -1066,22 +1074,33 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     return picked ? picked.value : 'keys';
   }
 
-  function downloadBlob(blob, name) {
-    var url;
-    try { url = URL.createObjectURL(blob); }
-    catch (e) { showError('这个浏览器不支持本地下载，请换用较新的浏览器。'); return false; }
+  function clearImageLink() {
+    if (!els.imgOpen.hasAttribute('href')) return;
+    URL.revokeObjectURL(els.imgOpen.href);
+    els.imgOpen.removeAttribute('href');
+    els.imgOpen.hidden = true;
+  }
+
+  function downloadImage(blob, name, single) {
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
     a.download = name;
     a.rel = 'noopener';
     a.style.display = 'none';
     document.body.appendChild(a);
-    try { a.click(); } catch (e2) {}
+    var requested = true;
+    try { a.click(); } catch (e) { requested = false; }
+    // Safari 可能静默拦截自动下载。只保留整首长图或下载出错的当前页。
+    if (single || !requested) {
+      els.imgOpen.href = url;
+      els.imgOpen.hidden = false;
+    }
     setTimeout(function () {
-      try { if (a.parentNode) a.parentNode.removeChild(a); } catch (e3) {}
-      try { URL.revokeObjectURL(url); } catch (e4) {}
+      a.remove();
+      if (!single && requested) URL.revokeObjectURL(url);
     }, 1500);
-    return true;
+    return requested;
   }
 
   function doExportImages() {
@@ -1092,6 +1111,8 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     var R = window.SkyRender;
     var btn = els.imgBtn;
     var note = els.imgNote;
+    hideError();
+    clearImageLink();
     btn.disabled = true;
     if (note) note.textContent = '正在生成…';
 
@@ -1118,10 +1139,13 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
           });
           if (state.renderSong !== song) return;
           var name = base + (plan.pageCount === 1 ? '' : '-' + (i + 1)) + '.png';
-          if (!downloadBlob(blob, name)) throw new Error('浏览器无法下载图片');
+          if (!downloadImage(blob, name, plan.pageCount === 1)) {
+            note.textContent = (plan.pageCount === 1 ? '' : '第 ' + (i + 1) + ' 张') + '自动下载失败，请手动保存。';
+            return;
+          }
           if (i + 1 < plan.pageCount) await new Promise(function (resolve) { setTimeout(resolve, 220); });
         }
-        if (note) note.textContent = plan.pageCount === 1 ? '已生成整首长图，正在下载' : '已请求下载 ' + plan.pageCount + ' 张图片';
+        if (note) note.textContent = plan.pageCount === 1 ? '已生成整首长图。若未自动下载，可手动保存。' : '已请求下载 ' + plan.pageCount + ' 张图片';
       } catch (e) {
         if (state.renderSong !== song) return;
         if (note) note.textContent = '';

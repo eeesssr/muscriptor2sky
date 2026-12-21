@@ -167,7 +167,7 @@ impl Job {
                 100. * r.kept as f64 / r.melody as f64
             );
             detail.push_str(&format!("MIDI → 光遇 15 键    {summary}\n{tempo}"));
-            if r.tempo.min != r.tempo.max {
+            if has_tempo_range(&r.tempo) {
                 detail.push_str(&format!(
                     "    速度范围 {}–{} BPM",
                     number(r.tempo.min),
@@ -272,11 +272,15 @@ pub(crate) fn number(n: f64) -> String {
         .to_owned()
 }
 
+fn has_tempo_range(tempo: &TempoSummary) -> bool {
+    number(tempo.min) != number(tempo.max)
+}
+
 fn tempo_label(tempo: &TempoSummary) -> String {
     let bpm = number(tempo.initial);
     if tempo.forced {
         format!("强制恒速 {bpm} BPM")
-    } else if tempo.min != tempo.max {
+    } else if has_tempo_range(tempo) {
         format!("起始 {bpm} BPM（变速）")
     } else {
         format!("{bpm} BPM")
@@ -286,6 +290,18 @@ fn tempo_label(tempo: &TempoSummary) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tiny_tempo_changes_do_not_display_a_duplicate_range() {
+        let tempo = TempoSummary {
+            initial: 60_000_000. / 612245.,
+            min: 60_000_000. / 612246.,
+            max: 60_000_000. / 612245.,
+            forced: false,
+        };
+        assert!(!has_tempo_range(&tempo));
+        assert_eq!(tempo_label(&tempo), "98 BPM");
+    }
 
     #[test]
     fn tempo_label_uses_the_midi_beat_even_for_sixteenth_notes() {

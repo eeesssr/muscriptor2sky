@@ -1,8 +1,8 @@
-# m2sky 桌面版 2.0.2
+# m2sky 桌面版 2.1.0
 
-[下载 m2sky-2.0.2.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe) · [发布说明与 SHA-256](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.2)
+[下载 m2sky-2.1.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.1.0/m2sky-2.1.0.exe) · [发布说明与 SHA-256](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.1.0)
 
-Windows x64 单文件版，转换、读写和图片导出均在本机运行。双击 `m2sky-2.0.2.exe` 即可打开窗口。用户端无需安装 Rust、Python、Pillow 或 WebView2。
+Windows x64 单文件版，转换、读写和图片导出均在本机运行。双击 `m2sky-2.1.0.exe` 即可打开窗口。用户端无需安装 Rust、Python、Pillow 或 WebView2。
 
 ## 使用
 
@@ -23,19 +23,19 @@ Windows x64 单文件版，转换、读写和图片导出均在本机运行。�
 
 「启动时自动检查更新」默认开启，取消勾选后会保存设置。每次启动窗口时最多自动检查一次，手动检查可随时使用。后台只向 GitHub 查询公开发布信息，不上传乐谱。检查失败不影响转换，不会自动下载安装程序。命令行不联网检查更新。
 
-检查范围为最近 100 条发布记录中带 EXE 的正式版，标签形如 `desktop-v2.0.2` 或 `v2.0.2`。预发布版和草稿不会触发提示。
+检查范围为最近 100 条发布记录中带 EXE 的正式版，标签形如 `desktop-v2.1.0` 或 `v2.1.0`。预发布版和草稿不会触发提示。
 
 ## 命令行
 
 以下命令使用 Release 中的文件名。在 PowerShell 中从 EXE 所在目录运行。Windows 图形程序在部分终端会立即返回提示符。如需同步等待并显示输出，可以像下面这样把结果传给 `Out-Host`。
 
 ```powershell
-.\m2sky-2.0.2.exe --help | Out-Host
-.\m2sky-2.0.2.exe '.\song.mid' -n '曲名' -a '作者' --verify --preview | Out-Host
-.\m2sky-2.0.2.exe '.\song.mid' --pitch-level 3 --max-poly 4 --png --mode numbers | Out-Host
-.\m2sky-2.0.2.exe '.\song.txt' -o '.\restored.mid' --ppq 480 --note-len 0.25 | Out-Host
-.\m2sky-2.0.2.exe sky2png '.\song.txt' --light --max-rows 8 -o '.\score.png' | Out-Host
-.\m2sky-2.0.2.exe --gui '.\song.mid'
+.\m2sky-2.1.0.exe --help | Out-Host
+.\m2sky-2.1.0.exe '.\song.mid' -n '曲名' -a '作者' --verify --preview | Out-Host
+.\m2sky-2.1.0.exe '.\song.mid' --pitch-level 3 --max-poly 4 --png --mode numbers | Out-Host
+.\m2sky-2.1.0.exe '.\song.txt' -o '.\restored.mid' --ppq 480 --note-len 0.25 | Out-Host
+.\m2sky-2.1.0.exe sky2png '.\song.txt' --light --max-rows 8 -o '.\score.png' | Out-Host
+.\m2sky-2.1.0.exe --gui '.\song.mid'
 ```
 
 命令行反向转换默认生成 `song-restored.mid`。同名输出会报错，可用 `-o` 改名，或明确加 `--force` 替换旧结果。输入文件不能被覆盖。使用 `--png`、`sky2png` 或 `--png-only` 均默认生成每行 8 格的长图。长图过大时可指定 `--max-rows 8`。单个输入文件限制为 128 MiB。程序按行分段绘制，再连续写入同一张 PNG。
@@ -58,6 +58,11 @@ python -X utf8 tests/parity.py target/release/m2sky.exe
 - `THIRD_PARTY_NOTICES.txt` 随程序内嵌，运行 `m2sky.exe --licenses` 可查看。
 
 ## 更新日志
+
+### 2.1.0（2026-12-21）
+
+- 窗口详情、命令行和图片按 MIDI 演奏速度标注 BPM，变速曲的详情同时显示速度范围。
+- 单独打开 TXT 时按毫秒显示时间网格，保留原有的琴谱编码和播放时序。
 
 ### 2.0.2（2026-12-20）
 

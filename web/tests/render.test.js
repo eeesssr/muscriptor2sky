@@ -283,6 +283,9 @@ test('图片标明起始速度或强制恒速，只有 TXT 时不把格速当成
   }
   assert.match(header({ initial: 138.16894, min: 112.79, max: 158.64 }), /起始 138.17 BPM（变速）/);
   assert.match(header({ initial: 120, min: 120, max: 120, forced: true }), /恒速 120 BPM/);
+  const near = header({ initial: 97.99998, min: 97.99982, max: 97.99998 });
+  assert.match(near, /98 BPM/);
+  assert.doesNotMatch(near, /变速/);
   assert.doesNotMatch(header(), /BPM|3529/);
 });
 

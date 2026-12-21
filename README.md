@@ -1,6 +1,6 @@
-# m2sky 2.0 · muscriptor2sky
+# m2sky 2.1 · muscriptor2sky
 
-**[下载 Windows 桌面版 2.0.2](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe)** · [Python 2.0.2](https://pypi.org/project/muscriptor2sky/) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**[下载 Windows 桌面版 2.1.0](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.1.0/m2sky-2.1.0.exe)** · [Python 2.1.0](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
 [![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
@@ -10,16 +10,16 @@
 
 | 使用方式 | 适用场景 | 开始使用 |
 |---|---|---|
-| [Windows 桌面版 2.0.2](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.2) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe)，双击后拖入 MIDI 或 TXT |
-| [网页版 2.0.2](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
-| [Python 2.0.2](https://pypi.org/project/muscriptor2sky/) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
-| [转谱 Skill 2.0.2](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
+| [Windows 桌面版 2.1.0](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.1.0) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.1.0/m2sky-2.1.0.exe)，双击后拖入 MIDI 或 TXT |
+| [网页版 2.1.0](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
+| [Python 2.1.0](#安装-python-命令行版) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
+| [转谱 Skill 2.1.0](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
 
 ## Windows 桌面版
 
-[下载 m2sky-2.0.2.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.0.2/m2sky-2.0.2.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.0.2) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
+[下载 m2sky-2.1.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.1.0/m2sky-2.1.0.exe) · [Release 与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.1.0) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
 
-适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.0.2.exe --help`。
+适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.1.0.exe --help`。
 
 | 浅色 | 深色 |
 |---|---|
@@ -67,9 +67,9 @@
 
 ## 安装 Python 命令行版
 
-使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。已有本地安装包时，在包含 `bundled/` 的目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.0.2"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
+使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。安装 2.1.0 时，解压 [GitHub 完整包](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.1.0/m2sky-2.1.0-all.zip)，在其中的 `muscriptor2sky-skill/` 目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.1.0"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
 
-**从 [PyPI](https://pypi.org/project/muscriptor2sky/) 安装或升级**
+**安装或升级 [PyPI](https://pypi.org/project/muscriptor2sky/) 上已发布的版本**
 
 ```bash
 python -m pip install -U muscriptor2sky
@@ -436,6 +436,12 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 ---
 
 ## 版本历史
+
+### m2sky 2.1.0（2026-12-21）
+
+- 网页、桌面、Python 和 Skill 统一显示 MIDI 演奏速度。变速曲显示起始 BPM 和速度范围，强制恒速时显示指定值。TXT 仍保留 SkyStudio 播放所需的时间网格。
+- 从 MIDI 直接生成的 PNG 显示演奏速度。单独导入 TXT 时只标注时间网格。
+- 网页更新时按版本加载脚本，避免离线缓存中的旧绘图脚本导致导图失败。浏览器拦截自动下载时，可手动保存生成的长图。
 
 ### m2sky 2.0.2（2026-12-20）
 

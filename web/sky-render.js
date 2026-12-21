@@ -458,7 +458,7 @@
       if (tempo) {
         var speed = fmtNum(tempo.initial) + ' BPM';
         if (tempo.forced) speed = '恒速 ' + speed;
-        else if (tempo.min !== tempo.max) speed = '起始 ' + speed + '（变速）';
+        else if (fmtNum(tempo.min) !== fmtNum(tempo.max)) speed = '起始 ' + speed + '（变速）';
         bits.push(speed);
       }
       bits.push((song.notes || []).length + ' 音', fmtDuration(grid.durationMs));
@@ -660,7 +660,7 @@
   }
 
   return {
-    VERSION: '2.0.2',
+    VERSION: '2.1.0',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

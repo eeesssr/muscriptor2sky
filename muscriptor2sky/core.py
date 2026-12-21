@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from ._output import output_file
 
@@ -18,7 +18,7 @@ try:
     from . import _native
 except ImportError as exc:
     raise ImportError(
-        "无法加载 m2sky Rust 扩展。请安装对应平台的 muscriptor2sky 2.0 wheel，"
+        "无法加载 m2sky Rust 扩展。请安装对应平台的 muscriptor2sky wheel，"
         "或在源码目录执行 python -m pip install -e ."
     ) from exc
 
@@ -79,9 +79,22 @@ def _options(args, path=None):
     return opts
 
 
-def _unpack(result) -> Tuple[List[SkyNote], dict]:
+def _legacy_tempo(source: Union[bytes, Midi], forced: Optional[float]) -> dict:
+    """Recover missing metadata when an editable install still has the old extension."""
+    if forced is not None:
+        return dict(initial=forced, min=forced, max=forced, forced=True)
+    midi = _parse_midi(source) if isinstance(source, bytes) else source
+    last = max(n.start for n in midi.notes if n.dur >= 1)
+    segments = TempoMap(midi.ppq, midi.tempos).segs
+    speeds = [60_000_000 / us for tick, _, us in segments if tick <= last]
+    return dict(initial=speeds[0], min=min(speeds), max=max(speeds), forced=False)
+
+
+def _unpack(result, source: Union[bytes, Midi], opts: dict) -> Tuple[List[SkyNote], dict]:
     info = result["info"]
     if "error" not in info:
+        if "tempo" not in info:
+            info["tempo"] = _legacy_tempo(source, opts.get("bpm"))
         info["range"] = tuple(info["range"])
         for camel, snake in (("unitMs", "unit_ms"), ("timeUnitBeats", "time_unit_beats"),
                              ("gridOk", "grid_ok"), ("pitchLevel", "pitch_level")):
@@ -93,10 +106,13 @@ def _unpack(result) -> Tuple[List[SkyNote], dict]:
 
 def convert_file(path: str, out: str, args) -> Tuple[List[SkyNote], dict]:
     """Convert a MIDI file in one native call, then write the resulting sheet."""
-    result, raw = _call("convert", _options(args, path), Path(path).read_bytes())
+    data = Path(path).read_bytes()
+    opts = _options(args, path)
+    result, raw = _call("convert", opts, data)
+    converted = _unpack(result, data, opts)
     with output_file(out, source=path, force=getattr(args, "force", False)) as f:
         f.write(raw)
-    return _unpack(result)
+    return converted
 
 
 def format_tempo(tempo: dict, *, compact: bool = False) -> str:
@@ -107,23 +123,29 @@ def format_tempo(tempo: dict, *, compact: bool = False) -> str:
     speed = bpm(tempo["initial"]) + " BPM"
     if tempo["forced"]:
         return ("恒速 " if compact else "强制恒速 ") + speed
-    if tempo["min"] == tempo["max"]:
+    lower, upper = bpm(tempo["min"]), bpm(tempo["max"])
+    if lower == upper:
         return speed if compact else "MIDI 速度 " + speed
     label = "起始 " + speed + "（变速）"
     if not compact:
-        label += "   速度范围 %s–%s BPM" % (bpm(tempo["min"]), bpm(tempo["max"]))
+        label += "   速度范围 %s–%s BPM" % (lower, upper)
     return label
 
 
-def read_midi(path: str) -> Midi:
-    m = _value("readMidi", data=Path(path).read_bytes())
+def _parse_midi(data: bytes) -> Midi:
+    m = _value("readMidi", data=data)
     m["notes"] = [Note(**n) for n in m["notes"]]
     m["tempos"] = list(map(tuple, m["tempos"]))
     return Midi(**m)
 
 
+def read_midi(path: str) -> Midi:
+    return _parse_midi(Path(path).read_bytes())
+
+
 def midi_to_sky(m: Midi, args) -> Tuple[List[SkyNote], dict]:
-    return _unpack(_value("midiToSky", [m, _options(args)]))
+    opts = _options(args)
+    return _unpack(_value("midiToSky", [m, opts]), m, opts)
 
 
 def write_sky(path: str, notes: Sequence[SkyNote], args, info: dict) -> None:

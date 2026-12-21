@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -42,6 +43,32 @@ def test_native_tempo_map_uses_last_event_at_same_tick():
     assert tempo.to_ms(960) == 750
     assert tempo.bpm() == 120
     assert tempo.min_ms_per_beat() == 250
+
+
+def test_tempo_fallback_with_older_native_extension(tmp_path):
+    source = tmp_path / "tempo.mid"
+    core.write_midi_file(source, [(0, 144, 60, 90), (120, 128, 60, 0),
+                                  (240, 144, 62, 90), (360, 128, 62, 0)], 480)
+    args = SimpleNamespace()
+    expected = core.convert_file(source, tmp_path / "reference.txt", args)
+    native_call = core._call
+
+    def legacy_call(action, *args, **kwargs):
+        result, raw = native_call(action, *args, **kwargs)
+        if action in ("convert", "midiToSky"):
+            result["info"].pop("tempo", None)
+        return result, raw
+
+    with patch.object(core, "_call", legacy_call):
+        converted = core.convert_file(source, tmp_path / "legacy.txt", args)
+        assert converted == expected
+        assert converted[1]["tempo"]["initial"] == 120 and converted[1]["bpm"] == 240
+        midi = core.read_midi(source)
+        midi.tempos = [(120, 250000), (120, 750000), (480, 1000000)]
+        _, info = core.midi_to_sky(midi, args)
+        assert info["tempo"] == dict(initial=120, min=80, max=120, forced=False)
+        _, forced = core.midi_to_sky(midi, SimpleNamespace(bpm=98))
+        assert forced["tempo"] == dict(initial=98, min=98, max=98, forced=True)
 
 
 def test_reject_bad_data_before_output(tmp_path):

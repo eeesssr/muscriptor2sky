@@ -48,6 +48,14 @@ def test_change_of_tempo_and_forced_speed():
     assert core.format_tempo(fixed_info["tempo"]) == "强制恒速 120 BPM"
 
 
+def test_subprecision_variation_does_not_print_identical_endpoints():
+    _, info = _convert([60, 62, 64], tempos=[(0, 612245), (480, 612246)])
+    tempo = info["tempo"]
+    assert tempo["min"] != tempo["max"]
+    assert core.format_tempo(tempo) == "MIDI 速度 98 BPM"
+    assert core.format_tempo(tempo, compact=True) == "98 BPM"
+
+
 def test_last_tempo_at_same_tick_wins_and_pickup_is_independent():
     notes, info = _convert([60, 62, 64], [240, 720, 1200], [(0, 750000), (0, 500000)])
     assert [n.time_ms for n in notes] == [250, 750, 1250]
