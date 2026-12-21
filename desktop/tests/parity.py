@@ -37,10 +37,15 @@ def check(d):
     log=run(src,'-o',out,'-n','DJ OKAWARI - Flower Dance','--verify')
     assert out.read_bytes()==src.with_name('output.txt').read_bytes()
     assert '1314/1314' in log,log
+    assert '起始 80.48 BPM（变速）' in log and '76.36–106.17 BPM' in log,log
+    assert 'TXT 时间网格 25 ms/格' in log and '2400 BPM' not in log,log
     print(log)
+    fixed=run(src,'-o',d/'fixed.txt','--bpm','120')
+    assert '强制恒速 120 BPM' in fixed and '速度范围' not in fixed,fixed
     for r,ppq,dur in [(60,480,.25),(58,960,.5),(0,96,1.25)]:
         dest=d/'反向.mid'
-        run(out,'-o',dest,'--force','--root',str(r),'--ppq',str(ppq),'--note-len',str(dur))
+        reverse=run(out,'-o',dest,'--force','--root',str(r),'--ppq',str(ppq),'--note-len',str(dur))
+        assert 'TXT 时间网格 25 ms/格' in reverse and 'BPM' not in reverse.splitlines()[0],reverse
         core.sky_to_midi(out,d/'ref.mid',SimpleNamespace(root=r,ppq=ppq,note_len=dur,force=True))
         assert dest.read_bytes()==(d/'ref.mid').read_bytes()
     print('Reverse MIDI byte parity passed')

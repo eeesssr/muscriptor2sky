@@ -99,6 +99,22 @@ def convert_file(path: str, out: str, args) -> Tuple[List[SkyNote], dict]:
     return _unpack(result)
 
 
+def format_tempo(tempo: dict, *, compact: bool = False) -> str:
+    """Format info["tempo"] for a conversion report or compact image header."""
+    def bpm(value):
+        return ("%.2f" % value).rstrip("0").rstrip(".")
+
+    speed = bpm(tempo["initial"]) + " BPM"
+    if tempo["forced"]:
+        return ("恒速 " if compact else "强制恒速 ") + speed
+    if tempo["min"] == tempo["max"]:
+        return speed if compact else "MIDI 速度 " + speed
+    label = "起始 " + speed + "（变速）"
+    if not compact:
+        label += "   速度范围 %s–%s BPM" % (bpm(tempo["min"]), bpm(tempo["max"]))
+    return label
+
+
 def read_midi(path: str) -> Midi:
     m = _value("readMidi", data=Path(path).read_bytes())
     m["notes"] = [Note(**n) for n in m["notes"]]

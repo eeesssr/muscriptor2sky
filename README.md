@@ -148,6 +148,7 @@ m = read_midi("song.mid")
 notes, info = midi_to_sky(m, args)
 write_sky("song.txt", notes, args, info)
 print(info["stat"])  # 转换统计
+print(info["tempo"])  # initial / min / max 为演奏 BPM，forced 表示是否强制恒速
 ```
 
 ---
@@ -173,7 +174,7 @@ print(info["stat"])  # 转换统计
 ```
 输入: song.mid
 音域: 15 键 C(60) ~ C(84)
-移调: -2 半音   谱面 BPM: 120   源音符: 34   鼓(丢弃): 16
+移调: -2 半音   MIDI 速度 120 BPM   源音符: 34   鼓(丢弃): 16
 映射: 精确 14 / 八度折叠 12 / 半音吸附 6 / 同键合并 2 / 超复音丢弃 0
 输出音符: 32
 [格式自检] 格式与时间网格检查通过
@@ -218,7 +219,7 @@ python -m muscriptor2sky song.mid --root 57
 | `-a, --author` | 空 | 作者 |
 | `--arranged` | 空 | 编曲者(写入 `arrangedBy`) |
 | `--transcribed` | 空 | 转谱者(写入 `transcribedBy`)。默认留空,不预设工具名 |
-| `--bpm` | MIDI 速度 | 指定后强制恒速，覆盖曲中变速。输出 BPM 由最终网格决定 |
+| `--bpm` | MIDI 速度 | 指定后强制恒速，覆盖曲中变速。TXT 的 `bpm` 字段由最终网格决定 |
 | `--pitch-level` | 0 | 定调(0=C 调) |
 | `--root` | 60 | 最低键 MIDI 音高，0–103。按此根音构建大调音阶 |
 | `--transpose` | `auto` | 自动移调 |
@@ -367,7 +368,7 @@ python -m muscriptor2sky examples/flower-dance/input.mid \
 预期输出:
 
 ```
-移调: +1 半音   谱面 BPM: 2400   源音符: 2584   鼓(丢弃): 945
+移调: +1 半音   起始 80.48 BPM（变速）   速度范围 76.36–106.17 BPM   源音符: 2584   鼓(丢弃): 945
 映射: 精确 1348 / 八度折叠 846 / 半音吸附 48 / 同键合并 342 / 超复音丢弃 0
 输出音符: 2242
 定调: pitchLevel = 0（C 调，谱面按 15 键白键书写）
@@ -398,7 +399,9 @@ python -m muscriptor2sky examples/flower-dance/input.mid \
 
 ### 谱面 BPM 与原曲速度
 
-网页版的转换结果和导出图片显示演奏速度。变速曲标注起始 BPM，结果详情列出速度范围。指定强制恒速时，显示指定值。TXT 里的 `bpm` 用于计时，可能比演奏速度大很多。
+从 MIDI 转换时，网页版、桌面版、Python 命令行和转谱 Skill 都会显示演奏速度。变速曲标注起始 BPM，结果详情列出速度范围。指定强制恒速时，显示指定值。需要在图头保留演奏速度时，请在转换 MIDI 时同时导出图片（命令行加 `--png`）。
+
+单独读取 TXT 时无法还原 MIDI 速度表。此时图片按毫秒标注每格时长，反向转换报告显示 TXT 时间网格。TXT 里的 `bpm` 用于计时，可能比演奏速度大很多。
 
 恒速曲以整数格号计时，同一种时值使用相同的毫秒间隔。基本时值取整会带来少量整体速度偏差。变速曲先按 MIDI 速度事件换算，再寻找公共时间步长。精确到毫秒后若公约数为 1，默认模式会尝试更细的网格来减少间隔和起音误差。
 

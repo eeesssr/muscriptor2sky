@@ -91,3 +91,37 @@ def test_default_does_not_write_png(tmp_path):
     assert code == 0
     leftovers = list(tmp_path.glob("*.png"))
     assert leftovers == [], "默认不该生成 PNG：%s" % leftovers
+
+
+def test_tempo_is_independent_of_txt_grid(tmp_path):
+    from muscriptor2sky import core
+    mid = tmp_path / "sixteenths.mid"
+    txt = mid.with_suffix(".txt")
+    # 98 BPM，十六分音符量化后每格 153 毫秒。
+    core.write_midi_file(mid, [(0, 144, 60, 90), (60, 128, 60, 0),
+                               (120, 144, 62, 90), (180, 128, 62, 0)], 480, tempo_us=612245)
+    code, stdout, _ = _run([str(mid)])
+    assert code == 0 and "MIDI 速度 98 BPM" in stdout and "392.15" not in stdout
+    assert core.read_sky(txt)[0]["bpm"] == 60000 / 153
+    code, stdout, _ = _run([str(txt)])
+    assert code == 0 and "TXT 时间网格 153 ms/格" in stdout and "bpm" not in stdout.lower()
+    code, stdout, _ = _run([str(mid), "--force", "--bpm", "97.5"])
+    assert code == 0 and "强制恒速 97.5 BPM" in stdout and "MIDI 速度" not in stdout
+
+
+def test_png_tempo_requires_midi_metadata(tmp_path):
+    from unittest.mock import patch
+    from muscriptor2sky import render
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return
+    mid = _mid(tmp_path)
+    with patch.object(render, "_draw_text", wraps=render._draw_text) as draw:
+        assert _run([mid, "--png", "--bpm", "98"])[0] == 0
+        assert any("恒速 98 BPM" in call.args[2] for call in draw.call_args_list)
+        draw.reset_mock()
+        assert render.main([str(tmp_path / "a.txt"), "--mode", "numbers", "--force"]) == 0
+        labels = [call.args[2] for call in draw.call_args_list]
+        assert any("ms/格" in label for label in labels)
+        assert not any("BPM" in label for label in labels)

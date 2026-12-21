@@ -1,6 +1,6 @@
 use crate::render;
 use anyhow::{Context, Result, bail, ensure};
-use m2sky_core::{self as core, Options};
+use m2sky_core::{self as core, Options, timing::TempoSummary};
 use std::{
     fs,
     io::Write,
@@ -136,10 +136,14 @@ impl Job {
         let mut detail = String::new();
         let mut warning = false;
         let mut summary;
-        let songs = if reverse {
+        let (songs, tempo) = if reverse {
             let songs = core::decode(&data)?;
             let s = &songs[0];
-            summary = format!("{} 个音符  ·  {} BPM", s.notes.len(), number(s.bpm));
+            summary = format!(
+                "{} 个音符  ·  TXT 时间网格 {} ms/格",
+                s.notes.len(),
+                number(60000. / s.bpm)
+            );
             if !self.png_only {
                 let bytes = core::to_midi(s, self.opts.root, self.ppq, self.length)?;
                 paths.push(write_file(input, &dest, &bytes, self.gui, self.force)?);
@@ -152,17 +156,30 @@ impl Job {
                     warning = true;
                 }
             }
-            songs
+            (songs, None)
         } else {
             let (song, r) = core::convert(&data, &self.opts, &basename(input))?;
+            let tempo = tempo_label(&r.tempo);
             summary = format!(
                 "{} 个音符  ·  移调 {:+}  ·  旋律保留 {:.1}%",
                 song.notes.len(),
                 r.transpose,
                 100. * r.kept as f64 / r.melody as f64
             );
-            detail.push_str(&format!("MIDI → 光遇 15 键    {summary}\n音域 {}–{}    定调 {}    谱面 {} BPM    每格 {} ms\n源音符 {}    跳过鼓音 {}    精确 {}    折叠 {}    吸附 {}\n合并 {}    超复音丢弃 {}    虚音 {}    可弹性 {:.1}%    主旋律 {}/{}\n",
-        self.opts.root,self.opts.root+24,song.pitch_level,number(song.bpm),r.unit,r.src,r.drums,r.exact,r.octave,r.snapped,r.merged,r.dropped,r.virtual_count,100.*r.playable as f64/r.melody as f64,r.kept,r.melody));
+            detail.push_str(&format!("MIDI → 光遇 15 键    {summary}\n{tempo}"));
+            if r.tempo.min != r.tempo.max {
+                detail.push_str(&format!(
+                    "    速度范围 {}–{} BPM",
+                    number(r.tempo.min),
+                    number(r.tempo.max)
+                ));
+            }
+            detail.push_str(&format!(
+                "    TXT 时间网格 {} ms/格\n音域 {}–{}    定调 {}\n源音符 {}    跳过鼓音 {}    精确 {}    折叠 {}    吸附 {}\n合并 {}    超复音丢弃 {}    虚音 {}    可弹性 {:.1}%    主旋律 {}/{}\n",
+                r.unit, self.opts.root, self.opts.root + 24, song.pitch_level,
+                r.src, r.drums, r.exact, r.octave, r.snapped, r.merged, r.dropped,
+                r.virtual_count, 100. * r.playable as f64 / r.melody as f64, r.kept, r.melody
+            ));
             if !r.grid_ok {
                 warning = true;
                 detail.push_str(
@@ -188,14 +205,14 @@ impl Job {
                 }
                 paths.push(out);
             }
-            vec![song]
+            (vec![song], Some(tempo))
         };
         if self.png || self.png_only {
             let base = paths.first().unwrap_or(&dest).with_extension("png");
             let mut pages = 0;
             for song in &songs {
                 self.image
-                    .draw(song, &self.opts.name, |png, total| {
+                    .draw(song, &self.opts.name, tempo.as_deref(), |png, total| {
                         pages += 1;
                         let p = if total > 1 || songs.len() > 1 {
                             base.with_file_name(format!("{}-{pages}.png", basename(&base)))
@@ -249,8 +266,39 @@ impl Job {
     }
 }
 pub(crate) fn number(n: f64) -> String {
-    format!("{n:.4}")
+    format!("{n:.2}")
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_owned()
+}
+
+fn tempo_label(tempo: &TempoSummary) -> String {
+    let bpm = number(tempo.initial);
+    if tempo.forced {
+        format!("强制恒速 {bpm} BPM")
+    } else if tempo.min != tempo.max {
+        format!("起始 {bpm} BPM（变速）")
+    } else {
+        format!("{bpm} BPM")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tempo_label_uses_the_midi_beat_even_for_sixteenth_notes() {
+        let events = vec![
+            (0, 144, 60, 100),
+            (120, 128, 60, 0),
+            (120, 144, 62, 100),
+            (240, 128, 62, 0),
+        ];
+        let bytes = core::midi::write_events(events, 480, 0, 612245).unwrap();
+        let (song, report) = core::convert(&bytes, &Options::default(), "test").unwrap();
+        assert_eq!(report.unit, 153);
+        assert_eq!(song.bpm, 60000. / 153.);
+        assert_eq!(tempo_label(&report.tempo), "98 BPM");
+    }
 }

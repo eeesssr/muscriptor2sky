@@ -40,8 +40,12 @@ def test_change_of_tempo_and_forced_speed():
     notes, info = _convert(pitches, tempos=tempos)
     assert [n.time_ms for n in notes] == [0, 500, 1000, 1750, 2500, 3250]
     assert info["unit_ms"] == 250
-    forced, _ = _convert(pitches, tempos=tempos, bpm=120)
+    assert info["bpm"] == 240
+    assert core.format_tempo(info["tempo"]) == "起始 120 BPM（变速）   速度范围 80–120 BPM"
+    assert core.format_tempo(info["tempo"], compact=True) == "起始 120 BPM（变速）"
+    forced, fixed_info = _convert(pitches, tempos=tempos, bpm=120)
     assert [n.time_ms for n in forced] == [0, 500, 1000, 1500, 2000, 2500]
+    assert core.format_tempo(fixed_info["tempo"]) == "强制恒速 120 BPM"
 
 
 def test_last_tempo_at_same_tick_wins_and_pickup_is_independent():

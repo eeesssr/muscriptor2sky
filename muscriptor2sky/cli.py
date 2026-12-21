@@ -12,6 +12,7 @@ from . import __version__
 from .core import (
     NOTE_NAMES,
     convert_file,
+    format_tempo,
     preview,
     sky_to_midi,
     skyr_parse,
@@ -85,10 +86,10 @@ def main(argv=None) -> int:
         return 1
 
 
-def _export_png(source, out, args):
+def _export_png(source, out, args, tempo=None):
     try:
         from .render import RenderOptions, read_sky, save_sheet
-        written = save_sheet(read_sky(source), RenderOptions(), os.path.splitext(out)[0] + ".png",
+        written = save_sheet(read_sky(source), RenderOptions(tempo=tempo), os.path.splitext(out)[0] + ".png",
                              force=args.force, source=source)
     except (RuntimeError, OSError, ValueError) as exc:
         print("[图片] 导出失败: %s" % exc, file=sys.stderr)
@@ -106,8 +107,8 @@ def _convert(args) -> int:
         out = args.out or os.path.splitext(args.input)[0] + "-restored.mid"
         info = sky_to_midi(args.input, out, args)
         print(
-            "反向转换: %s -> %s（%d 个音, bpm=%s）"
-            % (os.path.basename(args.input), out, info["notes"], info["bpm"])
+            "反向转换: %s -> %s（%d 个音，TXT 时间网格 %.6g ms/格）"
+            % (os.path.basename(args.input), out, info["notes"], 60000 / info["bpm"])
         )
         return _export_png(args.input, out, args) if args.png else 0
 
@@ -124,11 +125,9 @@ def _convert(args) -> int:
         "音域: 15 键 %s(%d) ~ %s(%d)"
         % (NOTE_NAMES[lo % 12], lo, NOTE_NAMES[hi % 12], hi)
     )
-    if args.bpm:
-        print("指定恒速: %g BPM" % args.bpm)
     print(
-        "移调: %+d 半音   谱面 BPM: %.6g   源音符: %d   鼓(丢弃): %d"
-        % (info["transpose"], info["bpm"], info["src"], info["drums"])
+        "移调: %+d 半音   %s   源音符: %d   鼓(丢弃): %d"
+        % (info["transpose"], format_tempo(info["tempo"]), info["src"], info["drums"])
     )
     print(
         "映射: 精确 %d / 八度折叠 %d / 半音吸附 %d / 同键合并 %d / 超复音丢弃 %d"
@@ -194,7 +193,7 @@ def _convert(args) -> int:
             print("[格式自检] 建议：加 --grid 0.25 重试，或用 --bpm 指定更规整的速度")
         else:
             print("[格式自检] 格式与时间网格检查通过")
-    return _export_png(out, out, args) if args.png else 0
+    return _export_png(out, out, args, info["tempo"]) if args.png else 0
 
 
 if __name__ == "__main__":

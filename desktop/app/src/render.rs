@@ -159,6 +159,7 @@ impl Layout {
         &self,
         song: &Song,
         title: &str,
+        tempo_label: Option<&str>,
         mut save: impl FnMut(&[u8], usize) -> Result<()>,
     ) -> Result<()> {
         let s = self.scale;
@@ -279,7 +280,11 @@ impl Layout {
                     if self.meta {
                         let area = width - left - 16. - if legend { 120. } else { 0. };
                         let time = (times.last().unwrap() - times[0]) / 1000;
-                        let extra = if cell > beat + 1e-6 {
+                        // A standalone TXT stores the grid rate, not the MIDI tempo.
+                        let speed = tempo_label
+                            .map(|s| format!("{s}   ·   "))
+                            .unwrap_or_default();
+                        let extra = if tempo_label.is_none() || cell > beat + 1e-6 {
                             format!("   ·   约 {} ms/格", number(cell))
                         } else {
                             String::new()
@@ -290,8 +295,7 @@ impl Layout {
                             format!("定调 +{}", song.pitch_level)
                         };
                         let info = format!(
-                            "谱面 BPM {}   ·   {} 音   ·   {}:{:02}{}   ·   {}",
-                            number(song.bpm),
+                            "{speed}{} 音   ·   {}:{:02}{}   ·   {}",
                             song.notes.len(),
                             time / 60,
                             time % 60,

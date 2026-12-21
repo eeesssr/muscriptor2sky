@@ -48,7 +48,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
-from .core import DEGREE_NAMES, read_sky
+from .core import DEGREE_NAMES, format_tempo, read_sky
 from ._output import output_file
 
 # ============================================================ 常量
@@ -292,6 +292,7 @@ class RenderOptions:
     bar_numbers: bool = True
     meta: bool = True
     title: Optional[str] = None
+    tempo: Optional[dict] = None  # 转换时的 info["tempo"]，仅用于图头
 
 
 def default_cols_per_row(mode: str) -> int:
@@ -461,12 +462,11 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 bpm = float(song.get("bpm") or 300.0)
                 if bpm <= 0:
                     bpm = 300.0
-                bits = [
-                    "谱面 BPM " + _fmt_num(bpm),
-                    "%d 音" % len(song.get("notes") or []),
-                    _fmt_duration(grid.duration_ms),
-                ]
-                if grid.cell_ms > 60000.0 / bpm + 1e-6:
+                bits = []
+                if opts.tempo:
+                    bits.append(format_tempo(opts.tempo, compact=True))
+                bits.extend(["%d 音" % len(song.get("notes") or []), _fmt_duration(grid.duration_ms)])
+                if not opts.tempo or grid.cell_ms > 60000.0 / bpm + 1e-6:
                     bits.append("约 %s ms/格" % _fmt_num(grid.cell_ms))
                 pl = int(song.get("pitchLevel") or 0)
                 bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
