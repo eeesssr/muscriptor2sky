@@ -2,7 +2,7 @@ use super::{
     Options, Song, gap, keys,
     midi::{Midi, Note, read},
     round,
-    timing::{TempoMap, compatible},
+    timing::{TempoMap, TempoSummary, compatible},
 };
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 #[derive(Default, Debug)]
 pub struct Report {
     pub transpose: i32,
+    pub tempo: TempoSummary,
     pub unit: i64,
     pub src: usize,
     pub drums: usize,
@@ -202,9 +203,8 @@ fn tempo_grid(times: &mut [i64]) {
 
 // Group before rounding; a fixed-tempo region uses one rounded stride.
 type BucketTiming = (Vec<(i64, usize)>, i64, f64);
-fn buckets(m: &Midi, o: &Options) -> Result<BucketTiming> {
+fn buckets(m: &Midi, o: &Options, tempo: &TempoMap) -> Result<BucketTiming> {
     let ppq = m.ppq as f64;
-    let tempo = TempoMap::new(m.ppq, &m.tempos)?;
     let changes = &tempo.segments;
     let beat_ms = o.bpm.map_or(changes[0].2 as f64 / 1000., |b| 60000. / b);
     ensure!(beat_ms.is_finite() && beat_ms < 9e15, "BPM 超出范围");
@@ -458,13 +458,15 @@ pub fn convert_midi(
     for phrase in &phrases {
         octave_path(phrase, notes, &keys, shift, &dirs, &mut targets);
     }
-    let (mut starts, unit, beat_ms) = buckets(&m, o)?;
+    let tempo = TempoMap::new(m.ppq, &m.tempos)?;
+    let (mut starts, unit, beat_ms) = buckets(&m, o, &tempo)?;
     let bpm = if unit > 1 {
         60000. / unit as f64
     } else {
         o.bpm.unwrap_or(60000. / beat_ms)
     };
     let mut info = Report {
+        tempo: tempo.summary(o.bpm, notes.last().unwrap().start),
         src: notes.len(),
         drums: m.drums,
         unit,

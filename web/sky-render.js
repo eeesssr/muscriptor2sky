@@ -188,6 +188,7 @@
     opts = opts || {};
     var o = {
       mode: opts.mode === 'numbers' ? 'numbers' : 'keys',
+      tempo: opts.tempo || null,
       scale: Number(opts.scale) > 0 ? Number(opts.scale) : 2,
       light: !!opts.light,
       colsPerRow: Number(opts.colsPerRow) > 0 ? Math.floor(opts.colsPerRow) : 0,
@@ -451,14 +452,17 @@
 
       y += m.fsTitle * 1.7;
 
-      var bpm = Number(song.bpm);
-      if (!isFinite(bpm) || bpm <= 0) bpm = 300;
-      var bits = [
-        '谱面 BPM ' + fmtNum(bpm),
-        ((song.notes || []).length) + ' 音',
-        fmtDuration(grid.durationMs)
-      ];
-      if (grid.cellMs > 60000 / bpm + 1e-6) bits.push('约 ' + fmtNum(grid.cellMs) + ' ms/格');
+      // TXT 的 bpm 是计时刻度。只有从 MIDI 转换时才知道演奏速度。
+      var bits = [];
+      var tempo = opts.tempo;
+      if (tempo) {
+        var speed = fmtNum(tempo.initial) + ' BPM';
+        if (tempo.forced) speed = '恒速 ' + speed;
+        else if (tempo.min !== tempo.max) speed = '起始 ' + speed + '（变速）';
+        bits.push(speed);
+      }
+      bits.push((song.notes || []).length + ' 音', fmtDuration(grid.durationMs));
+      if (!tempo || grid.cellMs > 60000 / song.bpm + 1e-6) bits.push('约 ' + fmtNum(grid.cellMs) + ' ms/格');
       var pl = Math.trunc(song.pitchLevel || 0);
       bits.push(pl === 0 ? 'C 调' : 'pitchLevel ' + pl);
 

@@ -373,7 +373,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
           <span>虚音模式 virtualNotes（实验性）</span>
         </label>
       </div>
-      <p class="tiny">强制恒速会覆盖原曲变速。谱面 BPM 由输出时间间隔决定。改动后请重新点「转换」。</p>
+      <p class="tiny">强制恒速会覆盖原曲变速。TXT 中的 bpm 用于时间网格，可能与演奏速度不同。改动后请重新点「转换」。</p>
     </div>
   </details>
 
@@ -495,8 +495,8 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 </div>
 
 <!-- 与 sw.js 的 CACHE_VERSION 同步。升级时旧 SW 仍可能控制本次导航。 -->
-<script src="sky-core.js?v=2.0.2-1" onerror="window.__skyCoreLoadFailed = true"></script>
-<script src="sky-render.js?v=2.0.2-1" onerror="window.__skyRenderLoadFailed = true"></script>
+<script src="sky-core.js?v=2.0.2-2" onerror="window.__skyCoreLoadFailed = true"></script>
+<script src="sky-render.js?v=2.0.2-2" onerror="window.__skyRenderLoadFailed = true"></script>
 <script>
 (function () {
   'use strict';
@@ -821,7 +821,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     // 先把结果存进 state，再渲染 —— render() 里要用 r.bytes 解析出 song 供图片导出，
     // 顺序反了就会拿到 undefined。
     // 简谱预览不在这里算 —— 默认折叠，用户展开时才生成（见 renderPreviewOnDemand）
-    state.result = { bytes: outBytes, name: outName };
+    state.result = { bytes: outBytes, name: outName, tempo: res.info && res.info.tempo };
     state.previewNotes = notes;
     state.previewSource = res.text || '';
     state.previewDone = false;
@@ -890,6 +890,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   function detailText(r) {
     var info = r.info || {};
     var parts = [];
+    var tempo = info.tempo;
+    if (tempo && tempo.min !== tempo.max) {
+      parts.push('速度范围 ' + bpmText(tempo.min) + '–' + bpmText(tempo.max) + ' BPM');
+    }
     var st = info.stat;
     if (st && typeof st === 'object') {
       var map = [];
@@ -904,7 +908,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     if (num(info.drums) !== null) parts.push('鼓（丢弃）' + num(info.drums));
     if (info.range && info.range.length === 2) parts.push('音域 ' + info.range[0] + '–' + info.range[1]);
     if (num(info.pitchLevel) !== null) parts.push('pitchLevel ' + num(info.pitchLevel));
-    if (num(info.unitMs) !== null) parts.push('时间单位 ' + (Math.round(num(info.unitMs) * 10) / 10) + ' ms');
+    if (num(info.unitMs) !== null) parts.push('TXT 时间网格 ' + num(info.unitMs) + ' ms/格');
     if (typeof info.gridOk === 'boolean') parts.push(info.gridOk ? '时间间隔校验通过' : '网格可能不兼容，请尝试 0.25 拍');
     if (r.verify) {
       if (r.verify.encoding) parts.push('编码 ' + r.verify.encoding);
@@ -925,7 +929,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     els.stats.appendChild(statEl('源音符', numText(info.src)));
     els.stats.appendChild(statEl('输出音符', outCount === null ? '—' : String(outCount)));
     els.stats.appendChild(statEl('移调', transposeText(info.transpose)));
-    els.stats.appendChild(statEl('谱面 BPM', bpmText(info.bpm)));
+    var tempo = info.tempo;
+    var tempoLabel = tempo && tempo.forced ? '强制恒速 BPM' :
+      tempo && tempo.min !== tempo.max ? '起始 BPM（变速）' : 'MIDI BPM';
+    els.stats.appendChild(statEl(tempoLabel, bpmText(tempo && tempo.initial)));
     els.stats.appendChild(statEl('旋律可弹性', pctText(info.playability)));
     els.stats.appendChild(statEl('主旋律保留', melodyText(info.melody)));
 
@@ -1092,6 +1099,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     var base = baseName(state.result && state.result.name ? state.result.name : 'song');
     var opts = {
       mode: imgMode(),
+      tempo: state.result.tempo,
       light: !!(els.imgLight && els.imgLight.checked),
       maxRows: els.imgSplit.checked ? 8 : 0,
       scale: 2

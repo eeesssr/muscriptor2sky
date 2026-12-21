@@ -3,6 +3,15 @@ use super::{gap, round};
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
 
+/// Musical BPM before grid quantization, independent of the SkyStudio clock.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct TempoSummary {
+    pub initial: f64,
+    pub min: f64,
+    pub max: f64,
+    pub forced: bool,
+}
+
 pub struct TempoMap {
     pub segments: Vec<(i64, i128, i64)>,
     ppq: i64,
@@ -37,6 +46,27 @@ impl TempoMap {
     pub fn to_ms(&self, tick: f64) -> f64 {
         let (start, elapsed, us) = self.segments[self.segment(tick)];
         (elapsed as f64 + (tick - start as f64) * us as f64) / self.ppq as f64 / 1000.
+    }
+
+    pub(crate) fn summary(&self, forced: Option<f64>, last_onset: i64) -> TempoSummary {
+        let initial = forced.unwrap_or(60_000_000. / self.segments[0].2 as f64);
+        let mut result = TempoSummary {
+            initial,
+            min: initial,
+            max: initial,
+            forced: forced.is_some(),
+        };
+        if forced.is_none() {
+            for &(tick, _, us) in &self.segments[1..] {
+                if tick > last_onset {
+                    break;
+                }
+                let bpm = 60_000_000. / us as f64;
+                result.min = result.min.min(bpm);
+                result.max = result.max.max(bpm);
+            }
+        }
+        result
     }
 }
 

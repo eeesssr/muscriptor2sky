@@ -456,6 +456,21 @@ test('变速严格比较输入时间，强制速度仅在指定时生效', () =>
   assert.ok(!core().gridCompatible([250, 750, 1250], 240));
 });
 
+test('演奏速度独立于 TXT 网格，沿用 MIDI 同 tick 覆盖和默认速度规则', () => {
+  const seq = [60, 62, 64, 65];
+  // 前两拍默认 120。同一 tick 最后写入 80，最后一次起音后的速度事件不参与统计。
+  const tempos = [[960, 1000000], [1920, 200000], [960, 750000]];
+  const { info } = fromPitches(seq, {}, null, tempos);
+  assert.deepEqual(info.tempo, { initial: 120, min: 80, max: 120, forced: false });
+  assert.equal(info.bpm, 240);
+  assert.equal(info.unitMs, 250);
+  const fixed = fromPitches(seq, { bpm: 98.5 }, null, tempos);
+  assert.deepEqual(fixed.info.tempo, { initial: 98.5, min: 98.5, max: 98.5, forced: true });
+  const fastNotes = fromPitches(seq, {}, [0, 120, 240, 360], []);
+  assert.deepEqual(fastNotes.info.tempo, { initial: 120, min: 120, max: 120, forced: false });
+  assert.equal(fastNotes.info.bpm, 480);
+});
+
 test('关闭网格精确到毫秒，保留起音并报告 1ms 网格风险', () => {
   const r = fromPitches([60, 62, 64], { grid: 0 }, [0, 10, 20]);
   assert.deepEqual(r.notes.map(n => n.time), [0, 10, 21]);

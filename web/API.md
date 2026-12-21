@@ -55,7 +55,8 @@ fs.writeFileSync(result.fileName, result.bytes);
 ### 转换约定
 
 - `root` 为 0–103 的整数。移调按该根音的大调键表评分，`pitchLevel` 只写入谱面元数据。
-- `bpm: null` 跟随变速，正数覆盖为恒速。`grid: 0` 保留原始起音到整数毫秒。输出 `info.bpm` 表示谱面刻度，可与源速度不同。
+- `bpm: null` 跟随变速，正数覆盖为恒速。`grid: 0` 保留原始起音到整数毫秒。输出 `info.bpm` 表示 TXT 的时间网格刻度，写谱时不要用演奏速度替换。
+- `info.tempo` 给出演奏速度（BPM）。`initial` 是开头的速度，`min` 和 `max` 统计到最后一个起音为止。指定恒速时三者均为指定值，`forced` 为 `true`。
 - `gridOk` 检查不同起音的间隔公约数是否至少为 2 ms 且等于 `60000 / bpm`，首音留白单独处理。单一时刻按所选格长校验。
 - 同时刻同键先合并再裁剪，`maxPoly` 为 0 时不限。虚音只在剩余名额足够时整组补齐。
 - `srcPitch` 保存合并后胜出音符的原始 MIDI 音高，额外虚音为 0。`playability` 是裁剪前主旋律移调后无需半音吸附的百分比。
@@ -69,7 +70,8 @@ fs.writeFileSync(result.fileName, result.bytes);
     Note      = { start: int, dur: int, pitch: int, vel: int, ch: int, track: int }
     SkyNote   = { time: int, key: int, layer: int, srcPitch: int, how: string }
     Song      = { name, author, bpm, bitsPerPage, pitchLevel, notes: [ms, layer, idx][] }
-    Info      = { transpose, bpm, unitMs, range: [lo, hi], stat: {...}, drums, src,
+    Info      = { transpose, bpm, tempo: { initial, min, max, forced }, unitMs,
+                  range: [lo, hi], stat: {...}, drums, src,
                   playability, melody: { total, kept, rate }, pitchLevel, gridOk,
                   timeUnitBeats }
     Verify    = { name, encoding, noteCount, eventCount, polyphony, durationMs, keysUsed }
@@ -113,6 +115,8 @@ node --test web/tests/core.test.js
 Chrome 的 DevTools 协议跑一遍（见 `web/tests/browser.md`）。
 
 键位谱和数字谱默认每行 8 格，`maxRows: 0` 表示整首一张。指定正数可分页。
+
+将转换结果的 `info.tempo` 作为 `opts.tempo` 传给渲染器可在图头标明演奏速度。单独读取 TXT 无法还原 MIDI 的变速信息，图片仅标注每格的近似毫秒数。
 
 图片先用整数时间差计算网格。时间单位小于 50 ms 且典型间隔至少为格长的四倍时会压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
 

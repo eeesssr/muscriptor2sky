@@ -69,15 +69,29 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await sleep(800);
   console.log('after file select, actions hidden =', await ev('document.getElementById("actions").hidden'));
 
+  async function checkFlowerDanceTempo(label, value, showRange) {
+    await ev('document.getElementById("convert-btn").click()');
+    for (let i = 0; i < 40; i++) {
+      await sleep(300);
+      if (await ev('!document.getElementById("convert-btn").disabled')) break;
+    }
+    const result = await ev(`(() => {
+      if (document.getElementById('result').hidden) return null;
+      const stats = Object.fromEntries(Array.from(document.querySelectorAll('#stats .stat'), card => [
+        card.querySelector('.stat-label').textContent, card.querySelector('.stat-value').textContent
+      ]));
+      return { stats, detail: document.getElementById('detail-line').textContent };
+    })()`);
+    if (!result || !result.stats || result.stats[label] !== value ||
+        result.detail.includes('76.36–106.17 BPM') !== showRange) {
+      console.error('FAIL: Flower Dance 速度显示错误', label, value, result);
+      process.exitCode = 1;
+    }
+  }
+
   // 让下载的曲名与 Python 示例一致，再逐字节比对。
   await ev('document.getElementById("opt-name").value = "DJ OKAWARI - Flower Dance"');
-  await ev('document.getElementById("convert-btn").click()');
-  for (let i = 0; i < 40; i++) {
-    await sleep(300);
-    const done = await ev('!document.getElementById("result").hidden');
-    if (done) break;
-  }
-  console.log('result shown =', await ev('!document.getElementById("result").hidden'));
+  await checkFlowerDanceTempo('起始 BPM（变速）', '80.48', true);
 
   await ev('document.getElementById("download-btn").click()');
   const reference = fs.readFileSync(path.join(path.dirname(MIDI), 'output.txt'));
@@ -171,6 +185,11 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     fs.copyFileSync(path.join(numberDir, more[0]), path.join(__dirname, 'out-e2e-numbers.png'));
     console.log('numbers PNG', num.readUInt32BE(16), num.readUInt32BE(20));
   }
+
+  // 复用同一曲目，确认强制恒速后不再显示原曲变速范围。
+  await ev('document.getElementById("opt-bpm").value = "120"');
+  await checkFlowerDanceTempo('强制恒速 BPM', '120', false);
+  await ev('document.getElementById("opt-bpm").value = ""');
 
   // Exercise the actual UI formatter at the 1% boundary.
   const rates = await ev(`(async () => {

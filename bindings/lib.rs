@@ -70,7 +70,7 @@ fn mapped(m: Midi, o: Options, write: bool) -> Result<Output> {
     }
     let percent = |count: usize| 100. * count as f64 / r.melody as f64;
     let info = json!({
-        "bpm":song.bpm,"transpose":r.transpose,"unitMs":r.unit,"timeUnitBeats":1.0,
+        "bpm":song.bpm,"tempo":r.tempo,"transpose":r.transpose,"unitMs":r.unit,"timeUnitBeats":1.0,
         "range":[o.root,o.root+24],"stat":stat,"drums":r.drums,"src":r.src,
         "playability":percent(r.playable),
         "melody":{"total":r.melody,"kept":r.kept,"rate":percent(r.kept)},

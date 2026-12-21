@@ -270,6 +270,22 @@ test('新页面绕过旧 SW 的无版本脚本缓存，离线包包含相同的�
   }
 });
 
+test('图片标明起始速度或强制恒速，只有 TXT 时不把格速当成 BPM', () => {
+  const sheet = song(series(16, 221), 60000 / 17);
+  function header(tempo) {
+    const labels = [];
+    const ctx = {
+      fillText: text => labels.push(text), measureText: () => ({ width: 1 }),
+      fillRect(){}, strokeRect(){}, save(){}, restore(){}
+    };
+    R.drawPage({ getContext: () => ctx }, sheet, R.plan(sheet, { tempo }), 0);
+    return labels[1];
+  }
+  assert.match(header({ initial: 138.16894, min: 112.79, max: 158.64 }), /起始 138.17 BPM（变速）/);
+  assert.match(header({ initial: 120, min: 120, max: 120, forced: true }), /恒速 120 BPM/);
+  assert.doesNotMatch(header(), /BPM|3529/);
+});
+
 test('隐藏元数据时仍绘制图例，分页分段只在首段绘制', () => {
   const sheet = song(series(256, 250));
   const plan = R.plan(sheet, {meta:false,legend:true,barNumbers:false});
