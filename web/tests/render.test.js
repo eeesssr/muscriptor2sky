@@ -248,6 +248,27 @@ test('渲染器与 WASM 同版本', () => {
   assert.equal(R.VERSION, require('../sky-core.js').VERSION);
 });
 
+test('新页面绕过旧 SW 的无版本脚本缓存，离线包包含相同的脚本地址', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const sw = { self: { addEventListener() {} } };
+  vm.runInNewContext(read('sw.js'), sw);
+
+  // 1.7.0 的 SW 用完整 URL 匹配缓存，旧 sky-render.js 没有 pagePng。
+  const base = new URL('https://example.org/muscriptor2sky/');
+  const scripts = Array.from(read('index.html').matchAll(/<script src="([^"]+)"/g),
+                             match => new URL(match[1], base).href);
+  const offline = sw.PRECACHE.map(file => new URL(file, base).href);
+  assert.equal(sw.CACHE_VERSION.split('-')[0], R.VERSION);
+  for (const file of ['sky-core.js', 'sky-render.js']) {
+    const legacy = new URL(file, base).href;
+    const current = legacy + '?v=' + sw.CACHE_VERSION;
+    assert.ok(!scripts.includes(legacy), legacy);
+    assert.ok(scripts.includes(current), current);
+    assert.ok(offline.includes(current), current);
+  }
+});
 
 test('隐藏元数据时仍绘制图例，分页分段只在首段绘制', () => {
   const sheet = song(series(256, 250));

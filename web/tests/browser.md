@@ -45,6 +45,15 @@ PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt �
 尺寸要和 `sky2png --scale 2` 的输出对得上，否则说明
 JS 移植和 Python 版跑偏了。
 
+## 离线缓存升级回归
+
+这个场景要用 localhost 或 HTTPS，`file://` 不会注册 Service Worker。
+
+1. 用临时目录提供 1.7.0（`4a50f98`）的 `web/`，打开页面，等旧 Service Worker 接管。
+2. 在相同地址将目录内容换成待测的 `web/`，保留浏览器缓存，重新进入该地址一次。
+3. **不要再次刷新**，转换示例 MIDI 并生成图片。旧版渲染器没有 `pagePng`，使用未修复的 `71e6f55` 时可复现 `R.pagePng is not a function`。修复后第一次进入就应下载完整 PNG。
+4. 等新版 Service Worker 激活，停止服务器，再打开同一地址，确认离线转换和导图仍然可用。
+
 ## 已知坑
 
 - **canvas 的 `font` / `textAlign` / `textBaseline` 是全局状态**。

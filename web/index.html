@@ -494,8 +494,9 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 
 </div>
 
-<script src="sky-core.js" onerror="window.__skyCoreLoadFailed = true"></script>
-<script src="sky-render.js" onerror="window.__skyRenderLoadFailed = true"></script>
+<!-- 与 sw.js 的 CACHE_VERSION 同步。升级时旧 SW 仍可能控制本次导航。 -->
+<script src="sky-core.js?v=2.0.2-1" onerror="window.__skyCoreLoadFailed = true"></script>
+<script src="sky-render.js?v=2.0.2-1" onerror="window.__skyRenderLoadFailed = true"></script>
 <script>
 (function () {
   'use strict';
@@ -956,6 +957,8 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     if (els.imgBtn) {
       if (!window.SkyRender) {
         imgErr = '图片模块未加载，刷新页面再试';
+      } else if (typeof window.SkyRender.pagePng !== 'function') {
+        imgErr = '图片模块版本过旧，请联网刷新页面后重新转换。';
       } else if (!window.SkyCore) {
         imgErr = '核心脚本未加载，刷新页面再试';
       } else {

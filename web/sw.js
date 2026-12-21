@@ -5,16 +5,16 @@
  */
 'use strict';
 
-/* 改这个版本号即可让浏览器安装新 SW 并清掉旧缓存 */
-var CACHE_VERSION = '2.0.2';
+/* 更新脚本时同步修改 index.html 的 ?v=，同版本修订递增末尾序号。 */
+var CACHE_VERSION = '2.0.2-1';
 var CACHE_PREFIX = 'muscriptor2sky-cache-';
 var CACHE_NAME = CACHE_PREFIX + 'v' + CACHE_VERSION;
 
 /* 只缓存应用静态资源，全部是相对路径，部署到任意子目录都能用 */
 var PRECACHE = [
   './index.html',
-  './sky-core.js',
-  './sky-render.js',
+  './sky-core.js?v=' + CACHE_VERSION,
+  './sky-render.js?v=' + CACHE_VERSION,
   './manifest.webmanifest'
 ];
 
@@ -57,28 +57,17 @@ function isSameOrigin(url) {
   }
 }
 
-function putInCache(request, response) {
-  if (!response || response.status !== 200 || response.type === 'opaque') return response;
-  var copy = response.clone();
-  caches.open(CACHE_NAME).then(function (cache) {
-    cache.put(request, copy).catch(function () {});
-  }).catch(function () {});
-  return response;
-}
-
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (request.method !== 'GET') return;
   if (!isSameOrigin(request.url)) return;
 
-  /* 页面导航：网络优先，离线时回退到缓存的 index.html */
+  /* 新页面可能先于新 SW 到达，不能覆盖当前离线包里的 index.html。 */
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).then(function (response) {
-        return putInCache(request, response);
-      }).catch(function () {
-        return caches.match(FALLBACK_URL).then(function (cached) {
-          return cached || caches.match('./') || new Response(
+      fetch(request).catch(function () {
+        return caches.match(FALLBACK_URL, { cacheName: CACHE_NAME }).then(function (cached) {
+          return cached || new Response(
             '<!DOCTYPE html><meta charset="utf-8"><title>离线</title><p>当前处于离线状态，且没有可用缓存。请联网后刷新一次。</p>',
             { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
@@ -88,15 +77,10 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  /* 静态资源：缓存优先，命中不了再走网络并顺手缓存 */
+  /* 只读本次安装的资源，保留查询参数。新版本的脚本直接从网络取。 */
   event.respondWith(
-    caches.match(request).then(function (cached) {
-      if (cached) return cached;
-      return fetch(request).then(function (response) {
-        return putInCache(request, response);
-      }).catch(function () {
-        return caches.match(FALLBACK_URL);
-      });
+    caches.match(request, { cacheName: CACHE_NAME }).then(function (cached) {
+      return cached || fetch(request);
     })
   );
 });
