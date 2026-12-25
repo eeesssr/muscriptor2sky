@@ -1,6 +1,7 @@
 use super::{
     Options, Song, gap, keys,
     midi::{Midi, Note, read},
+    parts::{self, Part},
     round,
     timing::{TempoMap, TempoSummary, compatible},
 };
@@ -68,7 +69,7 @@ fn best_path<T: Copy>(
     path.reverse();
     path
 }
-fn phrases(notes: &[Note], ppq: i64) -> Result<Vec<Vec<usize>>> {
+fn phrases(notes: &[Note], ppq: i64, parts: &[Part]) -> Result<Vec<Vec<usize>>> {
     let mut rows: Vec<Vec<usize>> = vec![];
     let mut phrases = vec![];
     let mut start = 0;
@@ -77,16 +78,24 @@ fn phrases(notes: &[Note], ppq: i64) -> Result<Vec<Vec<usize>>> {
         return Ok(vec![]);
     }
     for group in notes.chunk_by(|a, b| a.start == b.start) {
-        if start > 0 && group[0].start - notes[start - 1].start > ppq * 2 {
+        let mut row: Vec<_> = (start..start + group.len())
+            .filter(|&j| parts.is_empty() || parts[notes[j].track as usize] == Part::Melody)
+            .collect();
+        start += group.len();
+        if row.is_empty() {
+            continue;
+        }
+        if rows
+            .last()
+            .is_some_and(|prev| group[0].start - notes[prev[0]].start > ppq * 2)
+        {
             phrases.push(voice(&rows, notes, ppq));
             rows.clear();
         }
-        work += rows.last().map_or(0, Vec::len) as u64 * group.len() as u64;
+        work += rows.last().map_or(0, Vec::len) as u64 * row.len() as u64;
         ensure!(work < 100_000_000, "这首曲子的同时发音过多，请先精简音轨");
-        let mut row: Vec<_> = (start..start + group.len()).collect();
         row.sort_by_key(|&j| (notes[j].pitch, notes[j].track));
         rows.push(row);
-        start += group.len();
     }
     phrases.push(voice(&rows, notes, ppq));
     Ok(phrases)
@@ -393,7 +402,7 @@ fn validate_notes(notes: &[Note], ppq: i64) -> Result<()> {
 }
 pub fn select_melody(notes: &[Note], ppq: i64) -> Result<Vec<usize>> {
     validate_notes(notes, ppq)?;
-    Ok(phrases(notes, ppq)?.into_iter().flatten().collect())
+    Ok(phrases(notes, ppq, &[])?.into_iter().flatten().collect())
 }
 
 pub fn convert(data: &[u8], o: &Options, stem: &str) -> Result<(Song, Report)> {
@@ -435,7 +444,15 @@ pub fn convert_midi(
     for k in keys {
         white[pc(k)] = true;
     }
-    let phrases = phrases(notes, m.ppq)?;
+    let parts = parts::detect(&m);
+    let phrases = phrases(notes, m.ppq, &parts)?;
+    let layer_for = |i: usize| {
+        if parts.get(notes[i].track as usize) == Some(&Part::Chords) {
+            2
+        } else {
+            1
+        }
+    };
     let mut weights = [0f64; 128];
     for n in notes {
         weights[n.pitch as usize] += 1.
@@ -529,7 +546,7 @@ pub fn convert_midi(
                 "octave"
             };
             info.kept += p.lead as usize;
-            chord[p.key] = Some((notes[p.i].pitch, how));
+            chord[p.key] = Some((notes[p.i].pitch, how, layer_for(p.i)));
         }
         if o.virtual_notes {
             for p in seen.iter().filter(|p| p.snapped) {
@@ -538,8 +555,9 @@ pub fn convert_midi(
                     continue;
                 };
                 let mut next = chord;
-                next[a].get_or_insert((0, "virtual"));
-                next[b].get_or_insert((0, "virtual"));
+                let virtual_note = (0, "virtual", layer_for(p.i));
+                next[a].get_or_insert(virtual_note);
+                next[b].get_or_insert(virtual_note);
                 if o.max_poly == 0 || next.iter().flatten().count() <= o.max_poly {
                     chord = next;
                     info.virtual_count += 1
@@ -547,15 +565,15 @@ pub fn convert_midi(
             }
         }
         for (key, &hit) in chord.iter().enumerate() {
-            if let Some((src_pitch, how)) = hit {
+            if let Some((src_pitch, how, layer)) = hit {
                 emit(Mapping {
                     time: ms,
                     key,
-                    layer: 1,
+                    layer,
                     src_pitch,
                     how,
                 });
-                song.notes.push((ms, key, 1));
+                song.notes.push((ms, key, layer));
             }
         }
     }

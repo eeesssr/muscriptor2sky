@@ -137,6 +137,12 @@
     for (var j = 1; j < uniq.length; j++) diffs.push(uniq[j] - uniq[j - 1]);
 
     var cellMs = diffs.length ? gcdList(diffs) : 0;
+    var layers = new Set(notes.map(function (n) { return n[1]; }));
+    var parts = layers.size === 2 && layers.has(1) && layers.has(2) ? {} : null;
+    // SkyStudio 可能把每一格的绝对时间分别舍入到整毫秒。
+    if (parts && cellMs < 50 && beatMs >= 50 && uniq.every(function (t) {
+      return Math.abs(t - t0 - Math.round((t - t0) / beatMs) * beatMs) <= 1;
+    })) cellMs = beatMs;
     if (!(cellMs > 0)) cellMs = beatMs;
 
     // 变速谱只在图片中压缩过密的空列，始终保留每个独立起音。
@@ -159,6 +165,11 @@
       var nt = Math.trunc(notes[k][0]);
       var idx = notes[k][2];
       var col = positions.get(nt);
+      if (parts) {
+        if (!parts[col]) parts[col] = [[], []];
+        var lane = parts[col][notes[k][1] - 1];
+        if (lane.indexOf(idx) < 0) lane.push(idx);
+      }
       if (!columns[col]) columns[col] = [];
       if (columns[col].indexOf(idx) < 0) columns[col].push(idx);
       if (col > maxCol) maxCol = col;
@@ -167,6 +178,9 @@
     for (var key in columns) {
       if (!columns.hasOwnProperty(key)) continue;
       columns[key].sort(function (a, b) { return a - b; });
+      if (parts) parts[key].forEach(function (lane) {
+        lane.sort(function (a, b) { return b - a; });
+      });
       if (columns[key].length > maxChord) maxChord = columns[key].length;
     }
 
@@ -176,6 +190,7 @@
       cellMs: cellMs,
       cellsPerBeat: cellsPerBeat,
       columns: columns,
+      parts: parts,
       totalCols: maxCol + 1,
       maxChord: maxChord,
       durationMs: Math.max(0, t1 - t0)
@@ -284,6 +299,8 @@
 
     var margin = m.margin;
     var barNumW = opts.barNumbers ? 34.0 * s : 0;
+    var split = opts.mode === 'numbers' && grid.parts;
+    if (split) barNumW += 26 * s;
 
     var legendW = 0, legendH = 0;
     if (opts.mode === 'keys' && opts.legend) {
@@ -302,14 +319,26 @@
     var width = Math.ceil(innerW + margin * 2);
 
     // 数字谱行高按「本行实际复音」算，否则一处大和弦会让全篇留白
-    var rowHeights = [];
+    var rowHeights = [], chordOffsets = [];
     for (var r = 0; r < totalRows; r++) {
       if (opts.mode !== 'numbers') {
         rowHeights.push(m.colH);
       } else {
         var fc = r * colsPerRow;
         var lc = Math.min(fc + colsPerRow, totalCols);
-        rowHeights.push(numColH(rowMaxChord(grid, fc, lc), s));
+        if (split) {
+          var upper = 1, lower = 1;
+          for (var c = fc; c < lc; c++) {
+            var pair = grid.parts[c];
+            if (!pair) continue;
+            upper = Math.max(upper, pair[0].length);
+            lower = Math.max(lower, pair[1].length);
+          }
+          chordOffsets[r] = (13.5 * upper + 3) * s;
+          rowHeights.push(chordOffsets[r] + 13.5 * lower * s);
+        } else {
+          rowHeights.push(numColH(rowMaxChord(grid, fc, lc), s));
+        }
       }
     }
 
@@ -340,6 +369,7 @@
       pageCount: pages,
       pages: pageInfo,
       rowHeights: rowHeights,
+      chordOffsets: chordOffsets,
       width: width,
       height: Math.max(1, height),
       margin: margin,
@@ -497,11 +527,25 @@
       }
 
       var baseX = P.margin + P.barNumW;
+      var offset = P.chordOffsets[rowIdx];
+      if (offset) {
+        ctx.font = font(8 * s);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = colors.dim;
+        ctx.fillText('旋律', baseX - 26 * s, rowY + 6.75 * s);
+        ctx.fillText('和弦', baseX - 26 * s, rowY + offset + 6.75 * s);
+      }
       for (var cidx = firstCol; cidx < lastCol; cidx++) {
         var cx = baseX + (cidx - firstCol) * P.colStep;
         var keys = grid.columns[cidx] || [];
         if (opts.mode === 'keys') drawKeyGrid(ctx, m, colors, cx, rowY, keys);
-        else drawNumbers(ctx, m, colors, cx, rowY, keys);
+        else if (offset) {
+          var pair = grid.parts[cidx];
+          if (!pair) continue;
+          drawNumbers(ctx, m, colors, cx, rowY, pair[0]);
+          drawNumbers(ctx, m, colors, cx, rowY + offset, pair[1]);
+        } else drawNumbers(ctx, m, colors, cx, rowY, keys);
       }
 
       // 小节线（含收尾线）
@@ -660,7 +704,7 @@
   }
 
   return {
-    VERSION: '2.1.0',
+    VERSION: '2.2.0',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

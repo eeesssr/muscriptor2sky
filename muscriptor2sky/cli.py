@@ -148,6 +148,9 @@ def _convert(args) -> int:
     else:
         print("定调: pitchLevel = 0（C 调，谱面按 15 键白键书写）")
     print("[可弹性] 旋律可用 15 键弹奏的比例 %.1f%%" % info.get("playability", 0.0))
+    chords = sum(n.layer == 2 for n in notes)
+    if chords:
+        print("[声部] 旋律 %d 音（1Key）  和弦 %d 音（2Key）" % (len(notes) - chords, chords))
     md = info.get("melody")
     if md:
         print(

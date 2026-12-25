@@ -22,7 +22,7 @@ enum Request {
     Reverse(i32, i32, f64),
     SkyToMidi(Vec<(i64, u8, usize)>, f64, i32, i32, f64),
     Verify,
-    Preview(Vec<(i64, usize)>),
+    Preview(Vec<(i64, usize, u8)>),
     WriteMidi(Vec<(i64, u8, u8, u8)>, i32, u8, i64),
     Varlen(i64),
     Keys(i32, usize),
@@ -176,8 +176,10 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
         Verify => Output::data(core::verify(input)?),
         Preview(notes) => {
             ensure!(
-                notes.iter().all(|&(t, k)| t >= 0 && k < 15),
-                "音符时间或键位超出范围"
+                notes
+                    .iter()
+                    .all(|&(t, k, layer)| t >= 0 && k < 15 && layer <= 9),
+                "音符时间、键位或声部超出范围"
             );
             if notes.is_empty() {
                 return Output::data("（空）");
@@ -187,7 +189,7 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                 author: String::new(),
                 bpm: 300.,
                 pitch_level: 0,
-                notes: notes.into_iter().map(|(t, k)| (t, k, 1)).collect(),
+                notes,
             };
             Output::data(core::preview(&song, usize::MAX))
         }

@@ -19,6 +19,7 @@ struct Preferences {
     format: i32,
     theme: i32,
     auto_update: bool,
+    auto_convert: bool,
     trans: i32,
     pitch: i32,
     encoding: i32,
@@ -51,6 +52,7 @@ impl Default for Preferences {
             format: 0,
             theme: 0,
             auto_update: true,
+            auto_convert: false,
             trans: 0,
             pitch: 0,
             encoding: 0,
@@ -91,6 +93,7 @@ impl Preferences {
             format: w.get_opt_format(),
             theme: w.get_opt_theme(),
             auto_update: w.get_auto_update(),
+            auto_convert: w.get_auto_convert(),
             trans: w.get_opt_trans(),
             pitch: w.get_opt_pitch(),
             encoding: w.get_opt_encoding(),
@@ -118,6 +121,7 @@ impl Preferences {
     }
     fn show(&self, w: &MainWindow) {
         w.set_auto_update(self.auto_update);
+        w.set_auto_convert(self.auto_convert);
         w.set_folder(self.folder.as_str().into());
         w.set_opt_format(self.format.clamp(0, 4));
         w.set_opt_theme(self.theme.clamp(0, 2));
@@ -333,6 +337,11 @@ fn error(w: &MainWindow, msg: &str) {
     status(w, 2, msg, msg);
 }
 type Selection = Rc<RefCell<Vec<PathBuf>>>;
+
+fn auto_start(enabled: bool, files: usize) -> bool {
+    enabled && files == 1
+}
+
 fn load(w: &MainWindow, selection: &Selection, paths: Vec<PathBuf>) {
     if w.get_busy() {
         return;
@@ -380,10 +389,25 @@ fn load(w: &MainWindow, selection: &Selection, paths: Vec<PathBuf>) {
     if !selection.borrow().is_empty() {
         w.invoke_clear_meta();
     }
+    let count = paths.len();
     *selection.borrow_mut() = paths;
-    status(w, 0, "", "");
+    status(
+        w,
+        0,
+        if count > 1 {
+            "批量导入，请确认后再开始"
+        } else {
+            ""
+        },
+        "",
+    );
+    // All three import paths reach this point only after validation and
+    // after the drop queue has been collected. Never start on a settings edit.
+    if auto_start(w.get_auto_convert(), count) {
+        w.invoke_convert_now(false);
+    }
 }
-fn convert_all(w: &MainWindow, paths: Vec<PathBuf>, last: Rc<RefCell<PathBuf>>) {
+fn convert_all(w: &MainWindow, paths: Vec<PathBuf>, last: Rc<RefCell<PathBuf>>, confirmed: bool) {
     if paths.is_empty() || w.get_busy() {
         return;
     }
@@ -428,10 +452,17 @@ fn convert_all(w: &MainWindow, paths: Vec<PathBuf>, last: Rc<RefCell<PathBuf>>) 
             }
             log.push_str(&format!("{}\n", path.display()));
             job.input = path;
-            match std::panic::catch_unwind(|| job.run())
+            match std::panic::catch_unwind(|| job.run(confirmed))
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("这份文件无法处理，请检查格式")))
             {
-                Ok(done) => {
+                Ok(None) => {
+                    let _ = weak.upgrade_in_event_loop(|w| {
+                        w.set_busy(false);
+                        status(&w, 0, "TXT 包含多首曲目，请确认后再开始", "");
+                    });
+                    return;
+                }
+                Ok(Some(done)) => {
                     good += 1;
                     written += done.paths.len();
                     warn |= done.warning;
@@ -544,7 +575,6 @@ pub fn run(files: Vec<PathBuf>) -> Result<()> {
     });
     let fileset: Selection = Rc::default();
     let last: Rc<RefCell<PathBuf>> = Rc::default();
-    load(&w, &fileset, files);
     let a = w.as_weak();
     let sel = fileset.clone();
     w.on_pick(move || {
@@ -595,7 +625,11 @@ pub fn run(files: Vec<PathBuf>) -> Result<()> {
     });
     let a = w.as_weak();
     let sel = fileset.clone();
-    w.on_convert_now(move || convert_all(&a.unwrap(), sel.borrow().clone(), last.clone()));
+    w.on_convert_now(move |confirmed| {
+        convert_all(&a.unwrap(), sel.borrow().clone(), last.clone(), confirmed)
+    });
+    // Explorer file drops may invoke convert-now during startup.
+    load(&w, &fileset, files);
     let a = w.as_weak();
     w.on_set_theme(move |mode| theme(&a.unwrap(), mode));
     let a = w.as_weak();
@@ -693,4 +727,23 @@ pub fn run(files: Vec<PathBuf>) -> Result<()> {
     });
     w.run()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_conversion_is_opt_in_and_single_file_only() {
+        let mut prefs: Preferences = serde_json::from_str(r#"{"auto_update":false}"#).unwrap();
+        assert!(!auto_start(prefs.auto_convert, 1));
+        prefs.auto_convert = true;
+        let saved = serde_json::to_vec(&prefs).unwrap();
+        let prefs: Preferences = serde_json::from_slice(&saved).unwrap();
+        assert!(auto_start(prefs.auto_convert, 1));
+        for count in [0, 2, 100] {
+            assert!(!auto_start(prefs.auto_convert, count));
+        }
+        assert!(!prefs.auto_update);
+    }
 }

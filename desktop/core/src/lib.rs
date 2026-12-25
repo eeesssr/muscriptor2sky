@@ -1,6 +1,7 @@
 //! Conversion between standard MIDI and SkyStudio data, independent of UI and file system.
 mod convert;
 pub mod midi;
+mod parts;
 pub mod timing;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 use anyhow::{Context, Result, bail, ensure};
@@ -83,6 +84,14 @@ pub struct Song {
     /// Milliseconds, zero-based key, single-digit SkyStudio layer.
     pub notes: Vec<(i64, usize, u8)>,
 }
+impl Song {
+    pub fn has_parts(&self) -> bool {
+        self.notes.iter().any(|n| n.2 == 2)
+            && self.notes.iter().any(|n| n.2 == 1)
+            && self.notes.iter().all(|n| matches!(n.2, 1 | 2))
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Sheet<'a> {
@@ -253,16 +262,37 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
 }
 pub fn preview(song: &Song, limit: usize) -> String {
     let mut out = String::new();
+    let split = song.has_parts();
     let mut used = 0;
     for (i, c) in song.notes.chunk_by(|a, b| a.0 == b.0).enumerate() {
         if i >= limit {
             out.push('…');
             break;
         }
-        let mut names = c.iter().map(|v| DEGREES[v.1]).collect::<Vec<_>>().join(" ");
-        if c.len() > 1 {
-            names = format!("[{names}]")
-        }
+        let names = if split {
+            let part = |layer| {
+                let digits = c
+                    .iter()
+                    .rev()
+                    .filter(|n| n.2 == layer)
+                    .map(|n| DEGREES[n.1])
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if digits.is_empty() {
+                    "–".to_owned()
+                } else {
+                    digits
+                }
+            };
+            format!("旋律 {}  和弦 {}", part(1), part(2))
+        } else {
+            let digits = c.iter().map(|v| DEGREES[v.1]).collect::<Vec<_>>().join(" ");
+            if c.len() > 1 {
+                format!("[{digits}]")
+            } else {
+                digits
+            }
+        };
         let cell = format!(
             "{:6.2}s {names:<4}  ",
             (c[0].0 - song.notes[0].0) as f64 / 1000.

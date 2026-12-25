@@ -94,7 +94,9 @@ fn write_file(
     bail!("同名文件过多，请更换输出目录")
 }
 impl Job {
-    pub fn run(&self) -> Result<Done> {
+    /// A single imported TXT can represent a batch. Return None before any
+    /// output is written so the window can wait for an explicit click.
+    pub fn run(&self, confirmed: bool) -> Result<Option<Done>> {
         let input = &self.input;
         let reverse = ext(input) == "txt";
         let meta =
@@ -138,6 +140,9 @@ impl Job {
         let mut summary;
         let (songs, tempo) = if reverse {
             let songs = core::decode(&data)?;
+            if !confirmed && songs.len() > 1 {
+                return Ok(None);
+            }
             let s = &songs[0];
             summary = format!(
                 "{} 个音符  ·  TXT 时间网格 {} ms/格",
@@ -207,6 +212,15 @@ impl Job {
             }
             (vec![song], Some(tempo))
         };
+        if songs[0].has_parts() {
+            let notes = &songs[0].notes;
+            let chords = notes.iter().filter(|n| n.2 == 2).count();
+            detail.push_str(&format!(
+                "声部    旋律 {} 音（1Key）    和弦 {} 音（2Key）\n",
+                notes.len() - chords,
+                chords
+            ));
+        }
         if self.png || self.png_only {
             let base = paths.first().unwrap_or(&dest).with_extension("png");
             let mut pages = 0;
@@ -257,12 +271,12 @@ impl Job {
         for p in &paths {
             detail.push_str(&format!("\n已写出  {}", p.display()));
         }
-        Ok(Done {
+        Ok(Some(Done {
             summary,
             details: detail,
             paths,
             warning,
-        })
+        }))
     }
 }
 pub(crate) fn number(n: f64) -> String {

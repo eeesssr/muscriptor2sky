@@ -6,7 +6,7 @@
 'use strict';
 
 /* 更新脚本时同步修改 index.html 的 ?v=，同版本修订递增末尾序号。 */
-var CACHE_VERSION = '2.1.0';
+var CACHE_VERSION = '2.2.0';
 var CACHE_PREFIX = 'muscriptor2sky-cache-';
 var CACHE_NAME = CACHE_PREFIX + 'v' + CACHE_VERSION;
 

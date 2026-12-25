@@ -61,6 +61,7 @@ class Midi:
     tempos: List[Tuple[int, int]] = field(default_factory=list)
     drums: int = 0
     ntracks: int = 0
+    track_names: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -184,7 +185,7 @@ def skyr_parse(path: str) -> dict:
 
 
 def preview(notes: Sequence[SkyNote]) -> str:
-    return _value("preview", [(n.time_ms, n.key_idx) for n in notes])
+    return _value("preview", [(n.time_ms, n.key_idx, n.layer) for n in notes])
 
 
 def virtual_pair_for(pitch_class: int):

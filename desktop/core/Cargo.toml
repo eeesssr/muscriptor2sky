@@ -1,6 +1,6 @@
 [package]
 name = "m2sky-core"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 description = "Shared MIDI and SkyStudio conversion library"
 license = "MIT"

@@ -211,6 +211,7 @@ class Grid:
     cells_per_beat: int      # 一拍几个格
     columns: Dict[int, List[int]]   # 列号 -> 该列按下的键索引（升序）
     max_chord: int           # 最大复音
+    parts: Optional[Dict[int, Tuple[List[int], List[int]]]] = None
 
     @property
     def total_cols(self) -> int:
@@ -241,6 +242,11 @@ def build_grid(song: dict) -> Grid:
     uniq = sorted(set(times))
     diffs = [b - a for a, b in zip(uniq, uniq[1:])]
     cell_ms = float(_gcd_list(diffs)) if diffs else 0.0
+    parts = {} if {n[1] for n in notes} == {1, 2} else None
+    # SkyStudio 可能把每一格的绝对时间分别舍入到整毫秒。
+    if parts is not None and cell_ms < 50 <= beat_ms and all(
+            abs(t - t0 - round((t - t0) / beat_ms) * beat_ms) <= 1 for t in uniq):
+        cell_ms = beat_ms
     if cell_ms <= 0:
         cell_ms = beat_ms
 
@@ -258,14 +264,22 @@ def build_grid(song: dict) -> Grid:
         col = max(col + 1, round((t - t0) / cell_ms))
         positions[t] = col
     columns: Dict[int, List[int]] = {}
-    for t, _layer, idx in notes:
+    for t, layer, idx in notes:
         col = positions[int(t)]
+        if parts is not None:
+            lane = parts.setdefault(col, ([], []))[layer - 1]
+            if idx not in lane:
+                lane.append(int(idx))
         keys = columns.setdefault(col, [])
         if idx not in keys:
             keys.append(int(idx))
     for keys in columns.values():
         keys.sort()
 
+    if parts is not None:
+        for pair in parts.values():
+            for lane in pair:
+                lane.sort(reverse=True)
     max_chord = max((len(v) for v in columns.values()), default=1)
     return Grid(
         t0=t0,
@@ -274,6 +288,7 @@ def build_grid(song: dict) -> Grid:
         cells_per_beat=cells_per_beat,
         columns=columns,
         max_chord=max_chord,
+        parts=parts,
     )
 
 
@@ -399,7 +414,10 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
 
     # ---- 尺寸
     margin = m["margin"]
+    parts = grid.parts if opts.mode == "numbers" else None
     bar_num_w = 34.0 * s if opts.bar_numbers else 0.0
+    if parts:
+        bar_num_w += 26.0 * s
 
     legend_w = 0.0
     legend_h = 0.0
@@ -418,11 +436,21 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
     width = int(math.ceil(inner_w + margin * 2))
 
     # 每一行的高度：键位谱固定，数字谱按该行实际复音算
+    chord_offsets = {}
+
     def row_height(row_idx: int) -> float:
         if opts.mode != "numbers":
             return m["col_h"]
         fc = row_idx * cols_per_row
         lc = min(fc + cols_per_row, total_cols)
+        if parts:
+            upper = lower = 1
+            for col in range(fc, lc):
+                if col in parts:
+                    a, b = parts[col]
+                    upper, lower = max(upper, len(a)), max(lower, len(b))
+            chord_offsets[row_idx] = (13.5 * upper + 3) * s
+            return chord_offsets[row_idx] + 13.5 * lower * s
         return _num_col_h(_row_max_chord(grid, fc, lc), s)
 
     row_heights = [row_height(r) for r in range(total_rows)]
@@ -489,11 +517,21 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                                _font(int(m["fs_small"])), colors["dim"], anchor="lm")
 
                 base_x = margin + bar_num_w
+                if parts:
+                    chord_y = row_y + chord_offsets[row_idx]
+                    for label, y0 in (("旋律", row_y), ("和弦", chord_y)):
+                        _draw_text(d, (base_x - 26 * s, y0 + 6.75 * s), label,
+                                   _font(int(8 * s)), colors["dim"], anchor="lm")
                 for cidx in range(first_col, last_col):
                     cx = base_x + (cidx - first_col) * col_step
                     keys = grid.columns.get(cidx) or []
                     if opts.mode == "keys":
                         _draw_key_grid(d, m, colors, cx, row_y, keys)
+                    elif parts:
+                        if cidx in parts:
+                            upper, lower = parts[cidx]
+                            _draw_numbers(d, m, colors, cx, row_y, upper)
+                            _draw_numbers(d, m, colors, cx, chord_y, lower)
                     else:
                         _draw_numbers(d, m, colors, cx, row_y, keys)
 

@@ -160,7 +160,8 @@ pub fn run(mut argv: Vec<std::ffi::OsString>) -> anyhow::Result<()> {
             meta: !a.no_meta,
         },
     };
-    let result = job.run()?;
-    println!("{}", result.details);
+    if let Some(result) = job.run(true)? {
+        println!("{}", result.details);
+    }
     Ok(())
 }

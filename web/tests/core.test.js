@@ -710,6 +710,20 @@ test('多声部保留前缀并输出独立非鼓通道', () => {
   assert.throws(() => S.writeSky([{time:0, key:0, layer:10}]));
 });
 
+test('旋律与和弦按轨名往返，单轨或无法区分时不强拆', () => {
+  const S = core();
+  const notes = [[0,1,0],[0,2,4],[500,2,2]];
+  const bytes = S.skyToMidi([{notes, bpm:120}]);
+  const parsed = S.readMidi(bytes);
+  assert.deepStrictEqual(parsed.track_names, ['Melody', 'Chords']);
+  const direct = S.convert(bytes);
+  assert.deepStrictEqual(S.readSky(direct.bytes)[0].notes, notes);
+  assert.deepStrictEqual(S.midiToSky(parsed).notes, direct.notes);
+  assert.match(S.preview(direct.notes), /旋律 1  和弦 5/);
+  delete parsed.track_names;
+  assert.ok(S.midiToSky(parsed).notes.every(n => n.layer === 1));
+});
+
 test('拒绝独立曲目 MIDI、负小数和后续曲目越界键', () => {
   const S = core();
   const midi = S.writeMidiFile([[0,144,60,80],[240,128,60,0]],480);

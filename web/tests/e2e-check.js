@@ -249,6 +249,41 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   console.log('low melody rates:',rates);
   if (JSON.stringify(rates) !== JSON.stringify(['1%（1/100）','0.5%（1/200）'])) process.exitCode = 1;
 
+  const auto = await ev(`(async () => {
+    const toggle = document.getElementById('opt-auto-convert');
+    if (toggle.checked) return 'unexpected default';
+    document.getElementById('file-clear').click();
+    toggle.click();
+    const zone = document.getElementById('dropzone');
+    const input = document.getElementById('file-input');
+    const result = document.getElementById('result');
+    const bytes = SkyCore.skyToMidi([{bpm:120, notes:[[0,1,0],[0,2,4],[500,2,2]]}]);
+    const files = new DataTransfer();
+    files.items.add(new File([bytes],'parts.mid'));
+    const wait = async () => {
+      for (let i = 0; i < 80 && result.hidden; ++i) await new Promise(r => setTimeout(r,25));
+      return !result.hidden && document.getElementById('detail-line').textContent.includes('和弦 2 音');
+    };
+    input.files = files.files;
+    input.dispatchEvent(new Event('change'));
+    if (!await wait()) return 'picker';
+    document.getElementById('file-clear').click();
+    // Clearing the file input can empty its live FileList. A real drop
+    // supplies a separate DataTransfer.
+    const drop = new DataTransfer();
+    drop.items.add(new File([bytes],'parts.mid'));
+    zone.dispatchEvent(new DragEvent('drop', {dataTransfer:drop}));
+    if (!await wait()) return ['drop', drop.files.length, document.getElementById('error').textContent];
+    document.getElementById('file-clear').click();
+    drop.items.add(new File([bytes],'second.mid'));
+    zone.dispatchEvent(new DragEvent('drop', {dataTransfer:drop}));
+    await new Promise(r => setTimeout(r,180));
+    toggle.click();
+    return result.hidden && document.getElementById('error').textContent.includes('一次只能导入一个');
+  })()`);
+  console.log('auto convert and multiple-file guard:', auto);
+  if (auto !== true) process.exitCode = 1;
+
   console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');
   if (errs.length) process.exitCode = 1;
   ws.close();

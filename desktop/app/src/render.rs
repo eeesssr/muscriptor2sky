@@ -172,6 +172,18 @@ impl Layout {
         times.dedup();
         let beat = 60000. / song.bpm;
         let mut cell = gap(&times) as f64;
+        // Some SkyStudio files round each fractional grid position to whole
+        // milliseconds. Recover that spacing instead of inventing empty cells.
+        if song.has_parts()
+            && cell < 50.
+            && beat >= 50.
+            && times.iter().all(|t| {
+                let dt = (t - times[0]) as f64;
+                (dt - (dt / beat).round() * beat).abs() <= 1.
+            })
+        {
+            cell = beat;
+        }
         if cell == 0. {
             cell = beat;
         }
@@ -195,14 +207,28 @@ impl Layout {
         ensure!(cols <= 4096, "单行列数过多，请减少每行拍数或列数");
         let bars = cpb.saturating_mul(self.bar);
         let mut count = 0;
+        let split = self.numbers && song.has_parts();
         let mut grid = BTreeMap::new();
         for notes in song.notes.chunk_by(|a, b| a.0 == b.0) {
             let col =
                 (((notes[0].0 - times[0]) as f64 / cell).round_ties_even() as usize).max(count);
             ensure!(col < 2_000_000, "乐谱留白过长，请检查琴谱时间");
-            let mut keys: Vec<_> = notes.iter().map(|v| v.1).collect();
-            keys.dedup();
-            grid.insert(col, keys);
+            let mut upper = Vec::new();
+            let mut lower = Vec::new();
+            for &(_, key, layer) in notes {
+                if split && layer == 2 {
+                    lower.push(key);
+                } else {
+                    upper.push(key);
+                }
+            }
+            upper.dedup();
+            lower.dedup();
+            if split {
+                upper.reverse();
+                lower.reverse();
+            }
+            grid.insert(col, (upper, lower));
             count = col + 1;
         }
         let n = count.div_ceil(cols);
@@ -215,7 +241,8 @@ impl Layout {
             (0, 255, 120, 150, 235)
         };
         let (step, space) = if self.numbers { (36., 0.) } else { (59., 4.) };
-        let label = if self.bar_numbers { 34. } else { 0. };
+        let bar_label = if self.bar_numbers { 34. } else { 0. };
+        let label = bar_label + if split { 26. } else { 0. };
         let legend = self.legend && !self.numbers;
         let head = if legend {
             72.
@@ -230,20 +257,26 @@ impl Layout {
         let stroke = (s * 0.75).round().max(1.) / s;
         for page in 0..pages {
             let start = page * rows;
-            let heights: Vec<_> = (start..(start + rows).min(n))
+            // Each part has a shared baseline across the row. Chord-only
+            // beats must leave the melody lane empty, even at a page break.
+            let (heights, offsets): (Vec<f64>, Vec<f64>) = (start..(start + rows).min(n))
                 .map(|r| {
-                    if self.numbers {
-                        13.5 * grid
-                            .range(r * cols..(r + 1) * cols)
-                            .map(|(_, k)| k.len())
-                            .max()
-                            .unwrap_or(0)
-                            .max(2) as f64
+                    if !self.numbers {
+                        return (33., 0.);
+                    }
+                    let (mut upper, mut lower) = (1, 1);
+                    for (_, (a, b)) in grid.range(r * cols..(r + 1) * cols) {
+                        upper = upper.max(a.len());
+                        lower = lower.max(b.len());
+                    }
+                    if split {
+                        let offset = 13.5 * upper as f64 + 3.;
+                        (offset + 13.5 * lower as f64, offset)
                     } else {
-                        33.
+                        (13.5 * upper.max(2) as f64, 0.)
                     }
                 })
-                .collect();
+                .unzip();
             let height = 32. + head + foot + heights.iter().map(|&v| v + 9.).sum::<f64>();
             let (w, h) = ((width * s).ceil() as i32, (height * s).ceil() as i32);
             ensure!(
@@ -335,12 +368,17 @@ impl Layout {
                     let last = (first + cols).min(count);
                     if self.bar_numbers {
                         im.text(
-                            [16., y, label, rh],
+                            [16., y, bar_label, rh],
                             7.5,
                             dim,
                             false,
                             &format!("[{}]", first / bars + 1),
                         );
+                    }
+                    if split {
+                        for (dy, name) in [(0., "旋律"), (offsets[r], "和弦")] {
+                            im.text([left - 26., y + dy, 26., 13.5], 8., dim, false, name);
+                        }
                     }
                     for c in first..=last {
                         let x = left + (c - first) as f64 * step;
@@ -350,18 +388,23 @@ impl Layout {
                         if c == last {
                             break;
                         }
-                        let keys = grid.get(&c).map_or(&[][..], Vec::as_slice);
+                        let cell = grid.get(&c);
                         if self.numbers {
-                            for (i, &k) in keys.iter().enumerate() {
-                                im.text(
-                                    [x, y + i as f64 * 13.5, 36., 13.5],
-                                    10.,
-                                    fg,
-                                    true,
-                                    DEGREES[k],
-                                );
+                            if let Some((upper, lower)) = cell {
+                                for (dy, keys) in [(0., upper), (offsets[r], lower)] {
+                                    for (i, &k) in keys.iter().enumerate() {
+                                        im.text(
+                                            [x, y + dy + i as f64 * 13.5, 36., 13.5],
+                                            10.,
+                                            fg,
+                                            true,
+                                            DEGREES[k],
+                                        );
+                                    }
+                                }
                             }
                         } else {
+                            let keys = cell.map_or(&[][..], |(keys, _)| keys.as_slice());
                             im.fill(x, y, 55., 33., line);
                             for k in 0..15 {
                                 let xx = x + (k % 5) as f64 * 11. + stroke;

@@ -244,6 +244,23 @@ test('renderSong 在没有 document 时报错，而不是静默失败', () => {
   assert.throws(() => R.renderSong(song(series(4, 400), 300), {}), /浏览器/);
 });
 
+test('数字谱分行，单独出现的和弦对齐下行，键位谱继续共用一格', () => {
+  const sheet = song([[0,1,0],[188,2,2],[188,2,4],[375,1,1]], 320);
+  const P = R.plan(sheet, {mode:'numbers', meta:false, barNumbers:false});
+  assert.equal(P.grid.cellMs, 187.5);
+  assert.deepStrictEqual(P.grid.parts[1], [[], [4, 2]]);
+  const labels = {};
+  const ctx = {fillText: (text, x, y) => { labels[text] = y; },
+               fillRect(){}, strokeRect(){}, save(){}, restore(){}};
+  R.drawPage({getContext: () => ctx}, sheet, P, 0);
+  assert.equal(labels['旋律'], labels['1']);
+  assert.equal(labels['和弦'], labels['5']);
+  assert.ok(labels['1'] < labels['5'] && labels['5'] < labels['3']);
+  const keys = R.plan(sheet, {mode:'keys'});
+  assert.deepStrictEqual(keys.grid.columns[1], [2,4]);
+  assert.equal(keys.chordOffsets.length, 0);
+});
+
 test('渲染器与 WASM 同版本', () => {
   assert.equal(R.VERSION, require('../sky-core.js').VERSION);
 });

@@ -373,6 +373,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
           <input id="opt-virtual" type="checkbox">
           <span>虚音模式 virtualNotes（实验性）</span>
         </label>
+        <label class="field check">
+          <input id="opt-auto-convert" type="checkbox">
+          <span>导入单个 MIDI 后自动转换，下载仍需手动点击</span>
+        </label>
       </div>
       <p class="tiny">强制恒速会覆盖原曲变速。TXT 中的 bpm 用于时间网格，可能与演奏速度不同。改动后请重新点「转换」。</p>
     </div>
@@ -490,15 +494,15 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v2.1.0</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v2.2.0</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
 </div>
 
 <!-- 与 sw.js 的 CACHE_VERSION 同步。升级时旧 SW 仍可能控制本次导航。 -->
-<script src="sky-core.js?v=2.1.0" onerror="window.__skyCoreLoadFailed = true"></script>
-<script src="sky-render.js?v=2.1.0" onerror="window.__skyRenderLoadFailed = true"></script>
+<script src="sky-core.js?v=2.2.0" onerror="window.__skyCoreLoadFailed = true"></script>
+<script src="sky-render.js?v=2.2.0" onerror="window.__skyRenderLoadFailed = true"></script>
 <script>
 (function () {
   'use strict';
@@ -524,6 +528,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     pitchLevel: byId('opt-pitchlevel'),
     encoding: byId('opt-encoding'),
     virtual: byId('opt-virtual'),
+    autoConvert: byId('opt-auto-convert'),
     actions: byId('actions'),
     convertBtn: byId('convert-btn'),
     error: byId('error'),
@@ -667,6 +672,21 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     });
   }
 
+  var autoKey = 'm2sky.autoConvert';
+  try { els.autoConvert.checked = localStorage.getItem(autoKey) === '1'; } catch (_) {}
+  els.autoConvert.addEventListener('change', function () {
+    try { localStorage.setItem(autoKey, els.autoConvert.checked ? '1' : '0'); } catch (_) {}
+  });
+
+  function selectFiles(files) {
+    if (!files || !files.length) return;
+    if (files.length > 1) {
+      showError('网页版一次只能导入一个 MIDI。批量转换请使用桌面版。');
+      return;
+    }
+    selectFile(files[0]);
+  }
+
   function selectFile(file) {
     if (!file) return;
     hideError();
@@ -698,6 +718,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       state.bytes = bytes;
       els.fileSize.textContent = formatSize(file.size) + ' · 已读入内存，未上传';
       setBusy(false);
+      if (els.autoConvert.checked) doConvert();
     }).catch(function (err) {
       if (state.file !== file) return;
       showError('读取文件失败：' + errorText(err));
@@ -898,6 +919,8 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   function detailText(r) {
     var info = r.info || {};
     var parts = [];
+    var chords = (r.notes || []).filter(function (n) { return n.layer === 2; }).length;
+    if (chords) parts.push('旋律 ' + (r.notes.length - chords) + ' 音（1Key） · 和弦 ' + chords + ' 音（2Key）');
     var tempo = info.tempo;
     if (tempo && bpmText(tempo.min) !== bpmText(tempo.max)) {
       parts.push('速度范围 ' + bpmText(tempo.min) + '–' + bpmText(tempo.max) + ' BPM');
@@ -1205,7 +1228,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     dragDepth = 0;
     removeOver();
     var files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files.length) selectFile(files[0]);
+    selectFiles(files);
   });
 
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
@@ -1213,7 +1236,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
 
   els.input.addEventListener('change', function () {
     var files = els.input.files;
-    if (files && files.length) selectFile(files[0]);
+    selectFiles(files);
   });
 
   els.fileClear.addEventListener('click', function () { resetAll(); });

@@ -101,7 +101,7 @@
     skyrParse: bytes => value('verify', undefined, bytes),
     writeMidiFile: (events, ppq, program = 0, tempo = 500000) =>
       call('writeMidi', [events, ppq, program, tempo]).bytes,
-    preview: notes => value('preview', (notes || []).map(n => [n.time, n.key])),
+    preview: notes => value('preview', (notes || []).map(n => [n.time, n.key, n.layer == null ? 1 : n.layer])),
     buildKeys: (root = 60, count = 15) => value('keys', [root, count]),
     keyId: (index, layer = 1) => layer + 'Key' + index,
     gridCompatible: (times, bpm) => Number.isFinite(bpm) && value('gridCompatible', [times, bpm]),

@@ -1,4 +1,4 @@
-# 网页版 API · m2sky 2.1.0
+# 网页版 API · m2sky 2.2.0
 
 `web/sky-core.js` 是包含 Rust WebAssembly 模块的经典脚本。`tools/build_web.py` 从 `desktop/core`、`bindings/lib.rs` 和 `bindings/sky-core.js` 构建它。运行时不需要额外请求 WASM 文件，支持 `file://` 和 Node。加载时同步初始化，失败时网页展示错误提示。
 
@@ -61,12 +61,14 @@ fs.writeFileSync(result.fileName, result.bytes);
 - 同时刻同键先合并再裁剪，`maxPoly` 为 0 时不限。虚音只在剩余名额足够时整组补齐。
 - `srcPitch` 保存合并后胜出音符的原始 MIDI 音高，额外虚音为 0。`playability` 是裁剪前主旋律移调后无需半音吸附的百分比。
 
+- `readMidi` 以原始轨号为索引返回 `track_names`，未命名的轨道对应空字符串。分步调用 `midiToSky` 时请保留此数组和每个音符的 `track`。
+- `convert` 和 `midiToSky` 识别成对的旋律轨与和弦轨，分别返回 `layer = 1` 和 `layer = 2`。单轨或无法确定分工时维持单层。双声部 `preview` 分别标明两个声部，`skyToMidi` 将只有第 1、2 层且均有音符的谱面写成两条具名轨道。
 - `readSky` 保留 0–9 的声部编号，省略前缀时为 1。反向 MIDI 将 1–9 映射到通道 0–8，0 映射到通道 10。
 - `skyrParse` 校验每首曲目并返回首曲统计。时间必须是非负整数毫秒。Type 2 MIDI 需要先拆成独立文件。
 
 ## 数据结构
 
-    Midi      = { notes: Note[], ppq: int, tempos: [tick, us][], drums: int, ntracks: int }
+    Midi      = { notes: Note[], ppq: int, tempos: [tick, us][], drums: int, ntracks: int, track_names: string[] }
     Note      = { start: int, dur: int, pitch: int, vel: int, ch: int, track: int }
     SkyNote   = { time: int, key: int, layer: int, srcPitch: int, how: string }
     Song      = { name, author, bpm, bitsPerPage, pitchLevel, notes: [ms, layer, idx][] }

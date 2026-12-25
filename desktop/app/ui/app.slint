@@ -92,6 +92,7 @@ export component MainWindow inherits Window {
     in property <string> update-message: "可手动检查 GitHub Releases";
     in property <string> update-tag;
     in-out property <bool> auto-update: true;
+    in-out property <bool> auto-convert: false;
     callback check-update();
     callback open-release();
     callback save-auto-update();
@@ -143,7 +144,7 @@ export component MainWindow inherits Window {
     callback clear-selection();
     callback choose-folder();
     callback open-folder();
-    callback convert-now();
+    callback convert-now(confirmed: bool);
     callback reset();
     callback apply();
     callback set-theme(int);
@@ -277,7 +278,7 @@ export component MainWindow inherits Window {
                 width: 100%; height: root.compact ? 40px : 44px; main: true; enabled: !root.busy;
                 glyph: root.loaded ? @image-url("convert.svg") : @image-url("folder.svg");
                 text: root.busy ? "正在转换…" : !root.loaded ? "选择文件" : root.opt-format >= 3 ? "导出图片" : "开始转换";
-                clicked => { if root.loaded { root.convert-now(); } else { root.pick(); } }
+                clicked => { if root.loaded { root.convert-now(true); } else { root.pick(); } }
             }
             HorizontalLayout {
                 height: 30px; spacing: 7px;
@@ -285,7 +286,7 @@ export component MainWindow inherits Window {
                     width: 7px; height: 7px; border-radius: 4px; cross-axis-self-alignment: center;
                     background: root.status == 1 ? #19a367 : root.status == 2 ? #e15948 : root.status == 3 ? #ea971e : root.loaded ? C.blue : #95a3b5;
                 }
-                Label { text: root.message != "" ? root.message : root.loaded ? "准备就绪" : "等待导入";
+                Label { text: root.message != "" ? root.message : root.loaded ? "准备就绪" : root.auto-convert ? "单文件自动转换已开启" : "等待导入";
                     color: root.status == 2 ? (C.dark ? #ff9999 : #b32424) : C.muted; font-size: 12px; horizontal-stretch: 1; }
                 if root.details != "": Action { text: "详情"; width: 42px; clicked => {root.page = 2;} }
                 if root.status == 1 || root.status == 3: Action { text: "打开目录"; width: 78px; framed: true; clicked => {root.open-folder();} }
@@ -301,6 +302,10 @@ export component MainWindow inherits Window {
                     ScrollView {
                         VerticalLayout {
                             padding: 9px; padding-right: 16px; spacing: 13px; alignment: start;
+                            Section { text: "导入与转换"; }
+                            CheckBox { text: "导入单个文件后自动转换"; checked <=> root.auto-convert; }
+                            Label { text: "选择文件、拖入窗口或拖到 EXE 均生效。批量导入仍需手动确认。";
+                                wrap: word-wrap; font-size: 12px; color: C.muted; }
                             if !root.reverse || root.image-mode: VerticalLayout {
                                 spacing: 11px;
                                 Section {text: "曲目信息";}

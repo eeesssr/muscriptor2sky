@@ -23,6 +23,9 @@ pub struct Midi {
     pub tempos: Vec<(i64, i64)>,
     #[serde(default)]
     pub ntracks: u16,
+    /// Track names in file order, including empty tempo and percussion tracks.
+    #[serde(default, alias = "trackNames")]
+    pub track_names: Vec<String>,
     #[serde(default)]
     pub drums: usize,
 }
@@ -83,6 +86,7 @@ pub fn read(data: &[u8]) -> Result<Midi> {
         notes: vec![],
         tempos: vec![],
         ntracks: tracks,
+        track_names: vec![String::new(); tracks as usize],
         drums: 0,
     };
     for track in 0..tracks {
@@ -103,6 +107,20 @@ pub fn read(data: &[u8]) -> Result<Midi> {
                     let kind = t.byte()?;
                     let len = t.variable()?;
                     let payload = t.take(len)?;
+                    if kind == 0x03 && len <= 1024 && m.track_names[track as usize].is_empty() {
+                        // MIDI text has no mandatory encoding. Ignore unreadable labels.
+                        let name = std::str::from_utf8(payload)
+                            .map(std::borrow::Cow::Borrowed)
+                            .ok()
+                            .or_else(|| {
+                                encoding_rs::GB18030
+                                    .decode_without_bom_handling_and_without_replacement(payload)
+                            });
+                        if let Some(name) = name {
+                            m.track_names[track as usize] =
+                                name.trim_matches('\0').trim().to_owned();
+                        }
+                    }
                     if kind == 0x51 && len == 3 {
                         let us = u32::from_be_bytes([0, payload[0], payload[1], payload[2]]) as i64;
                         ensure!(us > 0, "无效的 MIDI 速度事件");
@@ -216,19 +234,38 @@ pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>>
         events.push((t, 0x90 | channel, pitch, 100));
         events.push((t + dur, 0x80 | channel, pitch, 64));
     }
+    // Preserve the two SkyStudio parts across TXT -> MIDI -> TXT. Other
+    // layer combinations keep the original channel-based Type 0 encoding.
+    if song.has_parts() {
+        let (melody, chords) = events.into_iter().partition(|e| e.1 & 15 == 0);
+        let mut out = b"MThd\0\0\0\x06\0\x01\0\x02".to_vec();
+        out.extend((ppq as u16).to_be_bytes());
+        let mut first = b"\x00\xff\x03\x06Melody".to_vec();
+        first.extend(track_setup(tempo, 0));
+        append_track(&mut out, first, melody)?;
+        let second = b"\x00\xff\x03\x06Chords\x00\xc1\x00".to_vec();
+        append_track(&mut out, second, chords)?;
+        return Ok(out);
+    }
     write_events(events, ppq, 0, tempo)
 }
 
 pub fn write_events(
-    mut events: Vec<(i64, u8, u8, u8)>,
+    events: Vec<(i64, u8, u8, u8)>,
     ppq: i32,
     program: u8,
     tempo: i64,
 ) -> Result<Vec<u8>> {
     ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
     ensure!((1..=0xffffff).contains(&tempo), "MIDI 速度事件无效");
-    events.sort_by_key(|e| (e.0, e.1));
-    let mut track = vec![
+    let mut out = b"MThd\0\0\0\x06\0\0\0\x01".to_vec();
+    out.extend((ppq as u16).to_be_bytes());
+    append_track(&mut out, track_setup(tempo, program), events)?;
+    Ok(out)
+}
+
+fn track_setup(tempo: i64, program: u8) -> Vec<u8> {
+    vec![
         0,
         255,
         81,
@@ -239,7 +276,15 @@ pub fn write_events(
         0,
         192,
         program & 127,
-    ];
+    ]
+}
+
+fn append_track(
+    out: &mut Vec<u8>,
+    mut track: Vec<u8>,
+    mut events: Vec<(i64, u8, u8, u8)>,
+) -> Result<()> {
+    events.sort_by_key(|e| (e.0, e.1));
     let mut last = 0;
     for (tick, st, p, v) in events {
         write_delta(&mut track, tick - last)?;
@@ -251,10 +296,8 @@ pub fn write_events(
         last = tick;
     }
     track.extend([0, 255, 47, 0]);
-    let mut out = b"MThd\0\0\0\x06\0\0\0\x01".to_vec();
-    out.extend((ppq as u16).to_be_bytes());
     out.extend(b"MTrk");
     out.extend(u32::try_from(track.len())?.to_be_bytes());
     out.extend(track);
-    Ok(out)
+    Ok(())
 }
