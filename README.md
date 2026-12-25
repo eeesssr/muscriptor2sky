@@ -2,7 +2,7 @@
 
 **[下载 Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)** · [Python 2.2.0](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
-[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&release=220)](https://pypi.org/project/muscriptor2sky/)
+[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&v=2.2.0)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
 
