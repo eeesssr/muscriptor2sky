@@ -1,6 +1,6 @@
 # m2sky 桌面版 2.2.0
 
-[前往 GitHub Releases 下载桌面版并查看校验值](https://github.com/eeesssr/muscriptor2sky/releases/latest)
+[下载 m2sky-2.2.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0)
 
 Windows x64 单文件版，转换、读写和图片导出均在本机运行。双击 `m2sky-2.2.0.exe` 即可打开窗口。用户端无需安装 Rust、Python、Pillow 或 WebView2。
 

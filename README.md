@@ -1,8 +1,8 @@
 # m2sky 2.2 · muscriptor2sky
 
-**[下载 Windows 桌面版](https://github.com/eeesssr/muscriptor2sky/releases/latest)** · [Python 2.2.0](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**[下载 Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)** · [Python 2.2.0](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
-[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300)](https://pypi.org/project/muscriptor2sky/)
+[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&release=220)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
 
@@ -10,7 +10,7 @@
 
 | 使用方式 | 适用场景 | 开始使用 |
 |---|---|---|
-| [Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/latest) | 离线操作、批量转换 | [前往 Releases 下载 EXE](https://github.com/eeesssr/muscriptor2sky/releases/latest)，双击后拖入 MIDI 或 TXT |
+| [Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)，双击后拖入 MIDI 或 TXT |
 | [网页版 2.2.0](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
 | [Python 2.2.0](#安装-python-命令行版) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
 | [转谱 Skill 2.2.0](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
@@ -34,7 +34,7 @@
 
 ## Windows 桌面版
 
-[桌面版下载与校验值](https://github.com/eeesssr/muscriptor2sky/releases/latest) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
+[下载 m2sky-2.2.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe) · [完整包](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0-all.zip) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
 
 适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.2.0.exe --help`。
 
@@ -86,7 +86,7 @@
 
 ## 安装 Python 命令行版
 
-使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。使用 2.2.0 完整包时，解压 `m2sky-2.2.0-all.zip`，在其中的 `muscriptor2sky-skill/` 目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.2.0"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
+使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。使用 2.2.0 完整包时，解压 [m2sky-2.2.0-all.zip](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0-all.zip)，在其中的 `muscriptor2sky-skill/` 目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.2.0"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
 
 **安装或升级 [PyPI](https://pypi.org/project/muscriptor2sky/) 上已发布的版本**
 
