@@ -5,11 +5,7 @@ permissions:
 
 jobs:
   python:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,9 +18,12 @@ jobs:
       - run: python -X utf8 tools/gen_fixtures.py --check
 
   wasm:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -34,6 +33,6 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
-      - run: python3 tools/build_web.py
+      - run: python -X utf8 tools/build_web.py
       - name: Test rebuilt WebAssembly
         run: node --test web/tests/core.test.js web/tests/render.test.js

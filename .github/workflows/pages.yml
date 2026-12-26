@@ -34,60 +34,54 @@ concurrency:
 jobs:
   deploy:
     name: 发布 web/ 到 gh-pages
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - name: 构建并验证共享 Rust 内核
-        run: |
-          cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
-          python3 tools/build_web.py
-          node --test web/tests/core.test.js web/tests/render.test.js
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
+      - run: python -X utf8 tools/build_web.py
+      - run: node --test web/tests/core.test.js web/tests/render.test.js
 
       - name: 组装发布目录（web/ 内容铺到根）
         run: |
-          set -euo pipefail
-          PUBLISH_DIR="$RUNNER_TEMP/publish"
-          rm -rf "$PUBLISH_DIR"
-          mkdir -p "$PUBLISH_DIR"
-          # 注意 web/. 结尾的点：复制的是目录内容，不是目录本身
-          cp -R web/. "$PUBLISH_DIR"/
-          # tests/ 是开发期的一致性测试（含 13 个夹具 JSON），
-          # 线上用不到，不进部署包。测试仍然在 tests.yml 里跑。
-          rm -rf "$PUBLISH_DIR/tests"
-          # Jekyll 会忽略下划线开头的文件/目录，放一个 .nojekyll 关掉它
-          touch "$PUBLISH_DIR/.nojekyll"
-          echo "--- 发布目录根 ---"
-          ls -la "$PUBLISH_DIR"
-          # 硬性校验：站点入口必须在根目录，不能多一层 web/
-          for f in index.html sky-core.js sw.js manifest.webmanifest .nojekyll; do
-            test -f "$PUBLISH_DIR/$f" || { echo "缺少 $f"; exit 1; }
-          done
-          test ! -d "$PUBLISH_DIR/web" || { echo "多了一层 web/ 目录"; exit 1; }
-          test ! -d "$PUBLISH_DIR/tests" || { echo "tests/ 不该进部署包"; exit 1; }
-          echo "OK: 入口文件都在根目录，且不含测试目录"
+          $publish = Join-Path $env:RUNNER_TEMP 'publish'
+          New-Item -ItemType Directory -Path $publish | Out-Null
+          Get-ChildItem -LiteralPath web -Force -Exclude tests |
+            Copy-Item -Destination $publish -Recurse -Force
+          New-Item -ItemType File -Path (Join-Path $publish '.nojekyll') -Force | Out-Null
+          foreach ($file in 'index.html', 'sky-core.js', 'sky-render.js', 'sw.js', 'manifest.webmanifest', '.nojekyll') {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $file) -PathType Leaf)) {
+              throw "发布目录缺少 $file"
+            }
+          }
+          foreach ($dir in 'web', 'tests') {
+            if (Test-Path -LiteralPath (Join-Path $publish $dir)) {
+              throw "发布目录不应包含 $dir/"
+            }
+          }
 
       - name: 推送到 gh-pages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          PUBLISH_DIR="$RUNNER_TEMP/publish"
-          cd "$PUBLISH_DIR"
-          # git init -b 需要 git >= 2.28；这里用 branch -M 更稳
-          git init -q
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'publish')
+          git init -q -b gh-pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config core.autocrlf false
           git add -A
-          # 每次部署都重建历史（force push），避免 gh-pages 无限膨胀
-          git commit -q -m "deploy: web/ -> gh-pages (${GITHUB_SHA})"
-          git branch -M gh-pages
-          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
-          echo "已发布: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          # 沿用每次部署重建 gh-pages 历史的方式。
+          git commit -q -m "deploy: web/ -> gh-pages ($env:GITHUB_SHA)"
+          # 从原检出目录推送，复用 checkout 配置的凭据。
+          git -C $env:GITHUB_WORKSPACE fetch --no-tags $PWD.Path refs/heads/gh-pages
+          git -C $env:GITHUB_WORKSPACE push --force origin FETCH_HEAD:refs/heads/gh-pages
+          Write-Output "已发布 https://$env:GITHUB_REPOSITORY_OWNER.github.io/muscriptor2sky/"

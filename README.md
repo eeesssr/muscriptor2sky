@@ -608,7 +608,7 @@ python tools/build_web.py
 node --test web/tests/core.test.js web/tests/render.test.js
 ```
 
-完整浏览器测试见 [web/tests/browser.md](https://github.com/eeesssr/muscriptor2sky/blob/main/web/tests/browser.md)。构建本机 wheel 可运行 `python -m pip install maturin` 和 `maturin build --release --locked`。跨平台构建见 `.github/workflows/wheels.yml`。
+完整浏览器测试见 [web/tests/browser.md](https://github.com/eeesssr/muscriptor2sky/blob/main/web/tests/browser.md)。构建本机 wheel 可运行 `python -m pip install maturin` 和 `maturin build --release --locked`。仓库的测试、构建和网页发布任务均在 Windows 上运行。`.github/workflows/wheels.yml` 只构建 Windows x64 wheel 和源码包。
 
 ---
 

@@ -1,6 +1,6 @@
 # 换行符策略
 #
-# 为什么显式声明：仓库在 Windows 上开发（core.autocrlf=true），但 CI 跑在 Linux。
+# 在 Windows 上开发与运行 CI 时，避免 core.autocrlf 改变测试文件的换行符。
 # 不声明的话同一文件在不同机器上换行符不同，web/tests 的字节级比对会误报。
 
 # 默认：文本文件一律 LF（仓库内统一，跨平台一致）
