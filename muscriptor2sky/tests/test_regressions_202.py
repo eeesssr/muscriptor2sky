@@ -70,7 +70,7 @@ def test_verify_all_songs_and_integer_times(tmp_path):
 
 def test_png_failure_returns_error(tmp_path):
     mid = source(tmp_path)
-    png = mid.with_suffix(".png")
+    png = mid.with_name(mid.stem + "_格子谱.png")
     png.write_bytes(b"keep")
     assert cli.main([str(mid), "--png"]) != 0
     assert png.read_bytes() == b"keep"
@@ -78,6 +78,34 @@ def test_png_failure_returns_error(tmp_path):
     before = txt.read_bytes()
     assert render.main([str(txt), "-o", str(txt), "--force"]) != 0
     assert txt.read_bytes() == before
+
+
+def test_image_names_and_combined_export(tmp_path):
+    pytest.importorskip("PIL")
+    mid = source(tmp_path)
+    txt = tmp_path / "曲.名.txt"
+    assert cli.main([str(mid), "-o", str(txt), "--png", "--mode", "both"]) == 0
+    images = [tmp_path / ("曲.名_" + kind + ".png") for kind in ("格子谱", "简谱")]
+    assert set(tmp_path.glob("*.png")) == set(images)
+    before = [p.read_bytes() for p in images]
+    assert before[0] != before[1]
+    assert render.main([str(txt), "--mode", "numbers"]) == 1
+    assert [p.read_bytes() for p in images] == before
+    assert render.main([str(txt), "--mode", "both", "-o", str(tmp_path / "双图.png")]) == 0
+    # TXT-only rendering has no MIDI tempo header. Compare like-for-like renders.
+    for kind, mode in (("格子谱", "keys"), ("简谱", "numbers")):
+        custom = tmp_path / (mode + ".png")
+        assert render.main([str(txt), "--mode", mode, "-o", str(custom)]) == 0
+        assert (tmp_path / ("双图_" + kind + ".png")).read_bytes() == custom.read_bytes()
+
+
+def test_both_formats_number_pages_separately(tmp_path):
+    pytest.importorskip("PIL")
+    opts = render.RenderOptions(mode="both", max_rows=1)
+    song = {"bpm": 120, "notes": [(i * 500, 1, 0) for i in range(9)]}
+    files = render.save_sheet([song], opts, source=tmp_path / "谱.txt")
+    assert files == [str(tmp_path / ("谱_%s-%d.png" % (kind, page)))
+                     for kind in ("格子谱", "简谱") for page in (1, 2)]
 
 
 def test_legend_survives_no_meta():

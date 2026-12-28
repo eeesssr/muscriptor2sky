@@ -704,7 +704,7 @@
   }
 
   return {
-    VERSION: '2.2.0',
+    VERSION: '2.2.1',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

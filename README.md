@@ -1,6 +1,8 @@
 # m2sky 2.2 · muscriptor2sky
 
-**[下载 Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)** · [Python 2.2.0](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
+**2.2.1 新功能**　桌面版「输出格式」和网页版「导出图片」新增「格子谱+简谱」。选择后一次生成 `曲名_格子谱.png` 和 `曲名_简谱.png`。
+
+**[下载 Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)** · [Python 2.2.1](#安装-python-命令行版) · [更新日志](#版本历史) · [在线转换](https://eeesssr.github.io/muscriptor2sky/) · [视频和音频转谱 Skill](https://github.com/eeesssr/muscriptor2sky-skill)
 
 [![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&v=2.2.0)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
@@ -12,8 +14,8 @@
 |---|---|---|
 | [Windows 桌面版 2.2.0](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0) | 离线操作、批量转换 | [下载单文件 EXE](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe)，双击后拖入 MIDI 或 TXT |
 | [网页版 2.2.0](https://eeesssr.github.io/muscriptor2sky/) | 手机或电脑浏览器 | 选择 MIDI，转换后下载 TXT 或 PNG |
-| [Python 2.2.0](#安装-python-命令行版) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
-| [转谱 Skill 2.2.0](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
+| [Python 2.2.1](#安装-python-命令行版) | 脚本和命令行 | `python -m muscriptor2sky song.mid` |
+| [转谱 Skill 2.2.1](https://github.com/eeesssr/muscriptor2sky-skill) | 本地音频、视频链接或 MIDI | [安装和使用](https://github.com/eeesssr/muscriptor2sky-skill#安装) |
 
 ## 旋律与和弦
 
@@ -36,7 +38,7 @@
 
 [下载 m2sky-2.2.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe) · [完整包](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0-all.zip) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0) · [使用与构建说明](https://github.com/eeesssr/muscriptor2sky/blob/main/desktop/README.md)
 
-适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.2.0.exe --help`。
+适用于 Windows x64。使用 Rust 和 Slint 构建，无需安装 Python。双击打开窗口，选好文件和输出格式后点击「开始转换」。窗口会给同名输出加序号。点击右上角「关于」可检查更新或关闭启动时自动检查。发现新版时点「前往下载」打开对应的 GitHub Release。命令行用法见 `m2sky-2.2.1.exe --help`。
 
 **单文件自动转换**默认关闭。先选好输出格式和保存位置，打开「高级选项」，勾选「导入单个文件后自动转换」，点「完成」。之后选择单个文件、拖进窗口或从资源管理器拖到 EXE 都会直接转换。导入多个文件或含多首曲目的 TXT 时，仍须点击「开始转换」或「导出图片」。
 
@@ -86,7 +88,7 @@
 
 ## 安装 Python 命令行版
 
-使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。使用 2.2.0 完整包时，解压 [m2sky-2.2.0-all.zip](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0-all.zip)，在其中的 `muscriptor2sky-skill/` 目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.2.0"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
+使用常规 CPython 3.8 或更高版本。pip 会按操作系统和 CPU 选择 `abi3` 扩展。使用 2.2.1 完整包时，解压 `m2sky-2.2.1-all.zip`，在其中的 `muscriptor2sky-skill/` 目录执行 `python -m pip install --find-links ./bundled "muscriptor2sky==2.2.1"`。如果平台没有匹配的 wheel，源码构建需要 Rust stable 和系统链接器。
 
 **安装或升级 [PyPI](https://pypi.org/project/muscriptor2sky/) 上已发布的版本**
 
@@ -249,15 +251,16 @@ python -m muscriptor2sky song.mid --root 57
 | `--virtual-notes` | 关 | [实验性虚音](https://github.com/eeesssr/muscriptor2sky/blob/main/docs/虚音说明.md)，名额不够时跳过整组 |
 | `--verify` | 关 | 格式自检 |
 | `--preview` | 关 | 额外打印简谱预览(**默认不打印**) |
-| `--png` | 关 | 额外导出键位谱图片,需 Pillow(**默认不导出**) |
+| `--png` | 关 | 同时导出图片，需要 Pillow |
+| `--mode` 或 `--png-mode` | `keys` | 配合 `--png` 使用，支持 `keys`、`numbers` 和 `both` |
 
 `sky2png` 的参数:
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `-o, --out` | 同名 .png | 输出路径 |
+| `-o, --out` | 按谱种命名 | 单图指定完整路径，双图指定共同文件名 |
 | `--force` | 关 | 允许替换已存在的图片 |
-| `--mode` | `keys` | `keys` 键位谱 / `numbers` 数字谱 |
+| `--mode` | `keys` | `keys` 格子谱 / `numbers` 简谱 / `both` 两种都导出 |
 | `--scale` | 2 | 缩放倍数 |
 | `--light` | 关 | 白底黑字,适合打印 |
 | `--cols-per-row` | 8 | 键位谱与数字谱每行的格数，0 使用默认值 |
@@ -290,6 +293,8 @@ python -m pip install "Pillow>=9.0"     # 已安装核心时只需补充 Pillow
 sky2png song.txt -o sheet.png
 ```
 
+选择「格子谱+简谱」会分别保存两种 PNG。单独导出时也使用相同的后缀。分页时两种谱各自从 1 开始编号，例如 `曲名_格子谱-1.png` 和 `曲名_简谱-1.png`。网页版还会为双图提供单独的下载链接。
+
 **两种版式**
 
 | 版式 | 长什么样 | 适合 |
@@ -299,7 +304,9 @@ sky2png song.txt -o sheet.png
 
 ```bash
 sky2png song.txt                          # 键位谱,黑底(默认)
-sky2png song.txt --mode numbers            # 数字谱
+sky2png song.txt --mode numbers            # song_简谱.png
+sky2png song.txt --mode both               # song_格子谱.png 和 song_简谱.png
+muscriptor2sky song.mid --png --mode both  # 同时生成 TXT 和两种图片
 sky2png song.txt --light                   # 白底,适合打印
 sky2png song.txt --max-rows 8              # 每张 8 行,自动拆成多张
 sky2png song.txt --scale 3                 # 放大 3 倍,发原图不糊
@@ -457,6 +464,11 @@ PowerShell 里先 `$env:PYTHONIOENCODING='utf-8'`,或直接用 `.bat` 文件。
 ---
 
 ## 版本历史
+
+### m2sky 2.2.1
+
+- 图片文件按谱种添加 `_格子谱` 或 `_简谱`，支持同时导出两种图片，页码分别计算。
+- 修复桌面版导出无曲名 TXT 图片时可能崩溃的问题。
 
 ### m2sky 2.2.0（2026-12-25）
 

@@ -70,8 +70,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--png", action="store_true",
-        help="同时导出键位谱长图，每行 8 格（需要 Pillow，见 sky2png --help）",
+        help="同时导出图片，每行 8 格（需要 Pillow，见 sky2png --help）",
     )
+    ap.add_argument("--mode", "--png-mode", choices=("keys", "numbers", "both"), default="keys",
+                    help="配合 --png 使用，keys=格子谱（默认）| numbers=简谱 | both=格子谱+简谱")
     return ap
 
 
@@ -89,8 +91,8 @@ def main(argv=None) -> int:
 def _export_png(source, out, args, tempo=None):
     try:
         from .render import RenderOptions, read_sky, save_sheet
-        written = save_sheet(read_sky(source), RenderOptions(tempo=tempo), os.path.splitext(out)[0] + ".png",
-                             force=args.force, source=source)
+        written = save_sheet(read_sky(source), RenderOptions(mode=args.mode, tempo=tempo),
+                             base_path=out, force=args.force, source=source)
     except (RuntimeError, OSError, ValueError) as exc:
         print("[图片] 导出失败: %s" % exc, file=sys.stderr)
         return 1

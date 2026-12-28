@@ -76,7 +76,13 @@ def check(d):
     assert not (d/'bad.txt').exists()
     print('Invalid options and malformed files rejected')
     run(src,'-o',d/'paired.txt','--png')
-    assert list(d.glob('paired*.png'))==[d/'paired.png']
+    assert list(d.glob('paired*.png'))==[d/'paired_格子谱.png']
+    run('sky2png',score,'--mode','both')
+    assert {p.name for p in d.glob('layer*.png')} == {'layer_格子谱.png','layer_简谱.png'}
+    run('sky2png',score,'--mode','both','-o',d/'曲.名.png','--max-rows','1','--cols-per-row','1')
+    assert {p.name for p in d.glob('曲.名*.png')} == {
+        f'曲.名_{label}-{page}.png' for label in ('格子谱', '简谱') for page in (1, 2)
+    }
     for style in ['numbers','keys']:
         png=d/(style+'.png')
         run('sky2png',out,'--mode',style,'-o',png)

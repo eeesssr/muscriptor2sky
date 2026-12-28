@@ -142,7 +142,7 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   const pages = 1;
   if (files.length === 1) {
     const png = fs.readFileSync(path.join(DL, files[0]));
-    if (files[0] !== 'flower-dance.png' || png.readUInt32BE(16) !== 1068 ||
+    if (files[0] !== 'flower-dance_格子谱.png' || png.readUInt32BE(16) !== 1068 ||
         png.readUInt32BE(20) !== plan.height || plan.colsPerRow !== 8 || plan.pageCount !== 1) {
       console.error('FAIL: 输出文件名或长图尺寸错误');
       process.exitCode = 1;
@@ -161,10 +161,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     console.log('copied first png');
   }
 
-  // Headless Chrome may replace an existing download of the same name.
-  const numberDir = path.join(DL, 'numbers');
-  fs.mkdirSync(numberDir);
-  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: numberDir });
+  // Both styles must coexist in the same directory.
+  const numberDir = DL;
 
   await ev('document.querySelector("input[value=numbers]").click();document.getElementById("img-btn").click()');
   for (let i = 0; i < 140; i++) {
@@ -172,8 +170,8 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     if (await ev('!document.getElementById("img-btn").disabled')) break;
   }
   await sleep(500);
-  const more = fs.readdirSync(numberDir).filter(f => f.endsWith('.png'));
-  if (more.length !== 1) {
+  const more = fs.readdirSync(numberDir).filter(f => f.endsWith('_简谱.png'));
+  if (more.length !== 1 || more[0] !== 'flower-dance_简谱.png' || !fs.existsSync(path.join(DL, 'flower-dance_格子谱.png'))) {
     console.error('FAIL: expected one additional numbers PNG', more);
     process.exitCode = 1;
   } else {
@@ -214,10 +212,30 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     process.exitCode = 1;
   }
 
+  const bothDir = path.join(DL, 'both');
+  fs.mkdirSync(bothDir);
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: bothDir });
+  const names = await ev(`(async () => {
+    document.querySelector('input[value=both]').click();
+    const button = document.getElementById('img-btn');
+    button.click();
+    for (let i = 0; i < 240 && button.disabled; i++) await new Promise(r => setTimeout(r, 150));
+    return Array.from(document.querySelectorAll('#img-files a'), a => a.download);
+  })()`);
+  await sleep(500);
+  console.log('combined export:', names);
+  const expected = ['flower-dance_格子谱.png', 'flower-dance_简谱.png'];
+  if (JSON.stringify(names) !== JSON.stringify(expected) || fs.readdirSync(bothDir).length !== 2 ||
+      !expected.every(f => fs.existsSync(path.join(bothDir, f)) &&
+        fs.readFileSync(path.join(bothDir, f)).equals(fs.readFileSync(path.join(DL, f))))) {
+    console.error('FAIL: 双图输出与两次单独导出不一致');
+    process.exitCode = 1;
+  }
+
   // 复用同一曲目，确认强制恒速后不再显示原曲变速范围。
   await ev('document.getElementById("opt-bpm").value = "120"');
   await checkFlowerDanceTempo('强制恒速 BPM', '120', false);
-  if (await ev('document.querySelector("#img-open[hidden]:not([href])") !== null') !== true) {
+  if (await ev('document.querySelector("#img-open[hidden]:not([href])") !== null && !document.querySelector("#img-files a")') !== true) {
     console.error('FAIL: 重新转换后旧图片链接未清除');
     process.exitCode = 1;
   }

@@ -1,4 +1,7 @@
-use crate::{jobs::Job, render::Layout};
+use crate::{
+    jobs::{ImageMode, Job},
+    render::Layout,
+};
 use clap::Parser;
 use m2sky_core::Options;
 use std::path::PathBuf;
@@ -78,9 +81,9 @@ struct Args {
     /// 只导出 PNG，也可用 sky2png 子命令
     #[arg(long)]
     png_only: bool,
-    /// 键位谱或数字谱
-    #[arg(long,default_value="keys",value_parser=["keys","numbers"])]
-    mode: String,
+    /// 格子谱、简谱或两者一起导出
+    #[arg(long, value_enum, default_value = "keys")]
+    mode: ImageMode,
     /// 导出缩放倍数
     #[arg(long, default_value_t = 2.)]
     scale: f64,
@@ -147,8 +150,8 @@ pub fn run(mut argv: Vec<std::ffi::OsString>) -> anyhow::Result<()> {
         png_only: only,
         gui: false,
         force: a.force,
+        mode: a.mode,
         image: Layout {
-            numbers: a.mode == "numbers",
             scale: a.scale,
             light: a.light,
             cols: a.cols_per_row,

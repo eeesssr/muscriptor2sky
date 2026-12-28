@@ -237,8 +237,8 @@ export component MainWindow inherits Window {
                             enabled: !root.busy;
                             width: min(296px, parent.width - 162px); height: 34px;
                             x: parent.width - self.width - 16px; y: 13px;
-                            model: root.reverse ? ["MIDI 文件 (.mid)", "MIDI + 键位谱图片", "MIDI + 数字谱图片", "仅键位谱图片 (.png)", "仅数字谱图片 (.png)"] :
-                                ["SkyStudio 琴谱 (.txt)", "琴谱 + 键位谱图片", "琴谱 + 数字谱图片", "仅键位谱图片 (.png)", "仅数字谱图片 (.png)"];
+                            model: root.reverse ? ["MIDI 文件 (.mid)", "MIDI + 格子谱图片", "MIDI + 简谱图片", "仅格子谱图片 (.png)", "仅简谱图片 (.png)", "格子谱+简谱"] :
+                                ["SkyStudio 琴谱 (.txt)", "琴谱 + 格子谱图片", "琴谱 + 简谱图片", "仅格子谱图片 (.png)", "仅简谱图片 (.png)", "格子谱+简谱"];
                             current-index <=> root.opt-format;
                         }
                     }
@@ -348,7 +348,7 @@ Field { label: "每行拍数  (优先于列数)"; LineEdit { text <=> root.opt-b
                                 HorizontalLayout { spacing: 16px; CheckBox {text: "白底黑字"; checked <=> root.opt-light;}
 CheckBox {text: "标注小节号"; checked <=> root.opt-bar-nums;} }
                                 CheckBox {text: "显示标题和谱面参数"; checked <=> root.opt-meta;}
-                                if root.opt-format == 1 || root.opt-format == 3: CheckBox {text: "显示键位图例"; checked <=> root.opt-legend;}
+                                if root.opt-format == 1 || root.opt-format == 3 || root.opt-format == 5: CheckBox {text: "显示键位图例"; checked <=> root.opt-legend;}
                             }
                         }
                     }

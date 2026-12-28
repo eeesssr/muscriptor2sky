@@ -7,6 +7,25 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum ImageMode {
+    Keys,
+    Numbers,
+    Both,
+}
+
+impl ImageMode {
+    fn formats(self) -> &'static [(bool, &'static str)] {
+        const KEYS: (bool, &str) = (false, "格子谱");
+        const NUMBERS: (bool, &str) = (true, "简谱");
+        match self {
+            Self::Keys => &[KEYS],
+            Self::Numbers => &[NUMBERS],
+            Self::Both => &[KEYS, NUMBERS],
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Job {
     pub input: PathBuf,
@@ -19,6 +38,7 @@ pub struct Job {
     pub preview: bool,
     pub png: bool,
     pub png_only: bool,
+    pub mode: ImageMode,
     pub image: render::Layout,
     pub gui: bool,
     pub force: bool,
@@ -222,42 +242,48 @@ impl Job {
             ));
         }
         if self.png || self.png_only {
-            let base = paths.first().unwrap_or(&dest).with_extension("png");
-            let mut pages = 0;
-            for song in &songs {
-                self.image
-                    .draw(song, &self.opts.name, tempo.as_deref(), |png, total| {
-                        pages += 1;
-                        let p = if total > 1 || songs.len() > 1 {
-                            base.with_file_name(format!("{}-{pages}.png", basename(&base)))
-                        } else {
-                            base.clone()
-                        };
-                        paths.push(write_file(input, &p, png, self.gui, self.force)?);
-                        Ok(())
-                    })
-                    .with_context(|| {
-                        if paths.is_empty() {
-                            "图片导出失败".to_owned()
-                        } else {
-                            format!(
-                                "图片导出失败，已写出 {} 个文件，首个为 {}",
-                                paths.len(),
-                                paths[0].display()
-                            )
-                        }
-                    })?;
-            }
-            summary = format!(
-                "{} 首  ·  {} 张{}谱",
-                songs.len(),
-                pages,
-                if self.image.numbers {
-                    "数字"
+            let explicit_png = self.png_only && self.out.is_some();
+            let mut counts = Vec::new();
+            for &(numbers, label) in self.mode.formats() {
+                let base = if explicit_png && !matches!(self.mode, ImageMode::Both) {
+                    dest.clone()
                 } else {
-                    "键位"
+                    dest.with_file_name(format!("{}_{label}.png", basename(&dest)))
+                };
+                let mut pages = 0;
+                for song in &songs {
+                    self.image
+                        .draw(
+                            song,
+                            numbers,
+                            &self.opts.name,
+                            tempo.as_deref(),
+                            |png, total| {
+                                pages += 1;
+                                let p = if total > 1 || songs.len() > 1 {
+                                    base.with_file_name(format!("{}-{pages}.png", basename(&base)))
+                                } else {
+                                    base.clone()
+                                };
+                                paths.push(write_file(input, &p, png, self.gui, self.force)?);
+                                Ok(())
+                            },
+                        )
+                        .with_context(|| {
+                            if paths.is_empty() {
+                                "图片导出失败".to_owned()
+                            } else {
+                                format!(
+                                    "图片导出失败，已写出 {} 个文件，首个为 {}",
+                                    paths.len(),
+                                    paths[0].display()
+                                )
+                            }
+                        })?;
                 }
-            );
+                counts.push(format!("{label} {pages} 张"));
+            }
+            summary = format!("{} 首  ·  {}", songs.len(), counts.join("  ·  "));
             detail.push_str(&format!("PNG    {summary}    {} 倍\n", self.image.scale));
         }
         if self.preview {

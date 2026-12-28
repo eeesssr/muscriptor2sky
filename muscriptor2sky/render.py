@@ -45,7 +45,7 @@ import os
 import sys
 import struct
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .core import DEGREE_NAMES, format_tempo, read_sky
@@ -296,7 +296,7 @@ def build_grid(song: dict) -> Grid:
 
 @dataclass
 class RenderOptions:
-    mode: str = "keys"          # keys | numbers
+    mode: str = "keys"          # keys | numbers | both
     scale: float = 2.0
     light: bool = False
     cols_per_row: int = 0       # 0 = 默认每行 8 格
@@ -373,7 +373,8 @@ def _row_max_chord(grid: Grid, first_col: int, last_col: int) -> int:
 
 def render_song(song: dict, opts: Optional[RenderOptions] = None) -> List[object]:
     """渲染一首曲子，返回 PIL.Image 列表（多页时有多张）。"""
-    return [img for img, _ in _iter_pages(song, opts or RenderOptions())]
+    return [img for layout in _layouts(opts or RenderOptions())
+            for img, _ in _iter_pages(song, layout)]
 
 
 def _iter_pages(song: dict, opts: RenderOptions) -> Iterator[Tuple[object, int]]:
@@ -637,13 +638,35 @@ def _save_png(f, bands, img, height, last):
     _chunk(f, b"IEND", b"")
 
 
+IMAGE_LABELS = {"keys": "格子谱", "numbers": "简谱", "both": "格子谱+简谱"}
+
+
+def _layouts(opts: RenderOptions):
+    if opts.mode == "both":
+        return (replace(opts, mode="keys"), replace(opts, mode="numbers"))
+    if opts.mode not in IMAGE_LABELS:
+        raise ValueError("图片版式应为 keys、numbers 或 both")
+    return (opts,)
+
+
 def save_sheet(songs: Sequence[dict], opts: Optional[RenderOptions] = None,
-               out: str = "sheet.png", *, force=False, source=None) -> List[str]:
-    """渲染并写文件，返回实际写出的路径列表。"""
-    opts = opts or RenderOptions()
+               out: Optional[str] = None, *, force=False, source=None, base_path=None) -> List[str]:
+    """自动命名附加谱种。单图尊重显式路径，双图将显式路径作为共同前缀。"""
     if not songs:
         raise ValueError("没有任何内容可渲染")
+    opts = opts or RenderOptions()
+    stem = os.path.splitext(out or base_path or source or "sheet")[0]
+    written = []
+    for layout in _layouts(opts):
+        if out and opts.mode != "both":
+            path = os.fspath(out)
+        else:
+            path = "%s_%s.png" % (stem, IMAGE_LABELS[layout.mode])
+        written.extend(_save_layout(songs, layout, path, force, source))
+    return written
 
+
+def _save_layout(songs, opts, out, force, source):
     base, ext = os.path.splitext(out)
     ext = ext or ".png"
     written: List[str] = []
@@ -674,10 +697,10 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="示例: sky2png song.txt -o sheet.png --mode keys",
     )
     ap.add_argument("input", help="SkyStudio 琴谱 .txt（UTF-16LE / UTF-8 均可）")
-    ap.add_argument("-o", "--out", default=None, help="输出 PNG 路径（默认同名换扩展名）")
+    ap.add_argument("-o", "--out", default=None, help="默认加 _格子谱 或 _简谱。双图模式下指定共同文件名")
     ap.add_argument("--force", action="store_true", help="允许覆盖已有输出，仍保护输入文件")
-    ap.add_argument("--mode", choices=("keys", "numbers"), default="keys",
-                    help="keys=键位谱（5x3 键盘，默认）| numbers=数字谱（简谱）")
+    ap.add_argument("--mode", choices=tuple(IMAGE_LABELS), default="keys",
+                    help="keys=格子谱（默认）| numbers=简谱 | both=格子谱+简谱")
     ap.add_argument("--scale", type=float, default=2.0, help="缩放倍数，默认 2")
     ap.add_argument("--light", action="store_true", help="白底黑字（适合打印）")
     ap.add_argument("--cols-per-row", type=int, default=0,
@@ -718,9 +741,8 @@ def main(argv=None) -> int:
         meta=not args.no_meta,
         title=args.name,
     )
-    out = args.out or (os.path.splitext(args.input)[0] + ".png")
     try:
-        written = save_sheet(songs, opts, out, force=args.force, source=args.input)
+        written = save_sheet(songs, opts, args.out, force=args.force, source=args.input)
     except (RuntimeError, OSError, ValueError) as e:
         print("错误: %s" % e, file=sys.stderr)
         return 1
@@ -728,7 +750,7 @@ def main(argv=None) -> int:
     total = sum(len(s.get("notes") or []) for s in songs)
     print("输入: %s（%d 首, %d 个音）" % (os.path.basename(args.input), len(songs), total))
     print("版式: %s | 缩放 %g | %s" % (
-        "键位谱" if args.mode == "keys" else "数字谱",
+        IMAGE_LABELS[args.mode],
         args.scale,
         "白底" if args.light else "黑底",
     ))

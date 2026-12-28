@@ -8,7 +8,6 @@ use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 
 #[derive(Clone, Debug)]
 pub struct Layout {
-    pub numbers: bool,
     pub scale: f64,
     pub light: bool,
     pub cols: usize,
@@ -99,7 +98,7 @@ impl Surface {
     }
     fn text(&mut self, area: [f64; 4], size: f64, gray: u32, center: bool, s: &str) {
         let [x, y, w, h] = area;
-        if w <= 0. {
+        if w <= 0. || s.is_empty() {
             return;
         }
         let mut rect = self.rect(x, y, w, h);
@@ -158,6 +157,7 @@ impl Layout {
     pub fn draw(
         &self,
         song: &Song,
+        numbers: bool,
         title: &str,
         tempo_label: Option<&str>,
         mut save: impl FnMut(&[u8], usize) -> Result<()>,
@@ -207,7 +207,7 @@ impl Layout {
         ensure!(cols <= 4096, "单行列数过多，请减少每行拍数或列数");
         let bars = cpb.saturating_mul(self.bar);
         let mut count = 0;
-        let split = self.numbers && song.has_parts();
+        let split = numbers && song.has_parts();
         let mut grid = BTreeMap::new();
         for notes in song.notes.chunk_by(|a, b| a.0 == b.0) {
             let col =
@@ -240,10 +240,10 @@ impl Layout {
         } else {
             (0, 255, 120, 150, 235)
         };
-        let (step, space) = if self.numbers { (36., 0.) } else { (59., 4.) };
+        let (step, space) = if numbers { (36., 0.) } else { (59., 4.) };
         let bar_label = if self.bar_numbers { 34. } else { 0. };
         let label = bar_label + if split { 26. } else { 0. };
-        let legend = self.legend && !self.numbers;
+        let legend = self.legend && !numbers;
         let head = if legend {
             72.
         } else if self.meta {
@@ -261,7 +261,7 @@ impl Layout {
             // beats must leave the melody lane empty, even at a page break.
             let (heights, offsets): (Vec<f64>, Vec<f64>) = (start..(start + rows).min(n))
                 .map(|r| {
-                    if !self.numbers {
+                    if !numbers {
                         return (33., 0.);
                     }
                     let (mut upper, mut lower) = (1, 1);
@@ -389,7 +389,7 @@ impl Layout {
                             break;
                         }
                         let cell = grid.get(&c);
-                        if self.numbers {
+                        if numbers {
                             if let Some((upper, lower)) = cell {
                                 for (dy, keys) in [(0., upper), (offsets[r], lower)] {
                                     for (i, &k) in keys.iter().enumerate() {

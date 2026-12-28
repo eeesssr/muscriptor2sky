@@ -1,5 +1,5 @@
 use crate::{
-    jobs::{Job, ext, supported},
+    jobs::{ImageMode, Job, ext, supported},
     render::Layout,
 };
 use anyhow::{Context, Result, ensure};
@@ -123,7 +123,7 @@ impl Preferences {
         w.set_auto_update(self.auto_update);
         w.set_auto_convert(self.auto_convert);
         w.set_folder(self.folder.as_str().into());
-        w.set_opt_format(self.format.clamp(0, 4));
+        w.set_opt_format(self.format.clamp(0, 5));
         w.set_opt_theme(self.theme.clamp(0, 2));
         w.set_opt_trans(self.trans.clamp(0, 1));
         w.set_opt_pitch(self.pitch.clamp(0, 11));
@@ -242,7 +242,6 @@ impl Preferences {
         ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
         ensure!(length > 0., "音长必须大于 0");
         let render = Layout {
-            numbers: matches!(self.format, 2 | 4),
             light: self.light,
             legend: self.legend,
             meta: self.meta,
@@ -289,6 +288,11 @@ impl Preferences {
             preview: self.preview,
             png: image,
             png_only: only,
+            mode: match self.format {
+                2 | 4 => ImageMode::Numbers,
+                5 => ImageMode::Both,
+                _ => ImageMode::Keys,
+            },
             image: render,
             gui: true,
             force: false,
