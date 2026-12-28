@@ -1,6 +1,6 @@
 # m2sky 桌面版 2.2.1
 
-[下载 m2sky-2.2.0.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.0/m2sky-2.2.0.exe) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.0)
+[下载 m2sky-2.2.1.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.1/m2sky-2.2.1.exe) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.1)
 
 Windows x64 单文件版，转换、读写和图片导出均在本机运行。双击 `m2sky-2.2.1.exe` 即可打开窗口。用户端无需安装 Rust、Python、Pillow 或 WebView2。
 
@@ -47,7 +47,7 @@ MIDI 中的「旋律 / 和弦」或 `Melody / Chords` 轨分别写为 `1Key` 和
 
 「启动时自动检查更新」默认开启，取消勾选后会保存设置。每次启动窗口时最多自动检查一次，手动检查可随时使用。后台只向 GitHub 查询公开发布信息，不上传乐谱。检查失败不影响转换，不会自动下载安装程序。命令行不联网检查更新。
 
-检查范围为最近 100 条发布记录中带 EXE 的正式版，标签形如 `desktop-v2.2.0` 或 `v2.2.0`。预发布版和草稿不会触发提示。
+检查范围为最近 100 条发布记录中带 EXE 的正式版，标签形如 `desktop-v2.2.1` 或 `v2.2.1`。预发布版和草稿不会触发提示。
 
 ## 命令行
 
@@ -83,7 +83,7 @@ python -X utf8 tests/parity.py target/release/m2sky.exe
 
 ## 更新日志
 
-### 2.2.1
+### 2.2.1（2026-12-28）
 
 - 新增「格子谱+简谱」及按谱种命名，修复空曲名 TXT 导图崩溃。
 
