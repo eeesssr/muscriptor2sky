@@ -4,13 +4,7 @@
  *
  * 把 SkyStudio 琴谱渲染成图片：键位谱（5x3 键盘）或数字谱（简谱）。
  *
- * 这是 muscriptor2sky/render.py 的 JavaScript 移植。和 sky-core.js 不同，
- * 这里不做逐字节对齐 —— PNG 没法逐字节比。但**布局算法**是照搬的：
- * 同样的输入应该得到同样尺寸、同样排布的图。
- *
- * 为什么要单独一个文件：
- *   sky-core.js 是 core.py 的 1:1 移植，由跨语言夹具逐字节校验，
- *   不该混进任何跟「画图」有关的东西。这里只负责呈现。
+ * 时间轴由 sky-core.js 的 Rust/WASM 内核计算，Canvas 负责绘制和编码。
  *
  * 设计约束：
  *   1. 零依赖，经典脚本，file:// 双击也能用。
@@ -21,9 +15,9 @@
  */
 
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.SkyRender = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require("./sky-core.js"));
+  else root.SkyRender = factory(root.SkyCore);
+})(typeof self !== 'undefined' ? self : this, function (core) {
   'use strict';
 
   var KEY_COLS = 5;
@@ -113,13 +107,12 @@
    *
    * 使用时间戳间隔的整数 gcd，分辨率远细于典型间隔时压缩空列。
    */
-  function buildGrid(song) {
+  function buildGrid(song, rhythm, barOverride) {
     var notes = (song && song.notes) || [];
     if (!notes.length) throw new Error('琴谱里没有任何音符，无法渲染');
 
     var bpm = Number(song.bpm);
     if (!isFinite(bpm) || bpm <= 0) bpm = 300;
-    var beatMs = 60000.0 / bpm;
 
     var times = [];
     var t0 = Infinity, t1 = -Infinity;
@@ -133,32 +126,12 @@
     var uniq = times.slice().sort(function (a, b) { return a - b; })
                     .filter(function (v, idx, arr) { return idx === 0 || v !== arr[idx - 1]; });
 
-    var diffs = [];
-    for (var j = 1; j < uniq.length; j++) diffs.push(uniq[j] - uniq[j - 1]);
-
-    var cellMs = diffs.length ? gcdList(diffs) : 0;
     var layers = new Set(notes.map(function (n) { return n[1]; }));
     var parts = layers.size === 2 && layers.has(1) && layers.has(2) ? {} : null;
-    // SkyStudio 可能把每一格的绝对时间分别舍入到整毫秒。
-    if (parts && cellMs < 50 && beatMs >= 50 && uniq.every(function (t) {
-      return Math.abs(t - t0 - Math.round((t - t0) / beatMs) * beatMs) <= 1;
-    })) cellMs = beatMs;
-    if (!(cellMs > 0)) cellMs = beatMs;
-
-    // 变速谱只在图片中压缩过密的空列，始终保留每个独立起音。
-    if (diffs.length && cellMs < 50) {
-      var typical = diffs.sort(function (a, b) { return a - b; })[Math.floor((diffs.length - 1) / 2)];
-      if (typical >= 4 * cellMs) cellMs = Math.min(typical, 250);
-    }
-    cellMs = Math.max(cellMs, beatMs / MAX_SUBDIVISION);
-    var positions = new Map(), last = -1;
-    uniq.forEach(function (t) {
-      last = Math.max(last + 1, pyRound((t - t0) / cellMs));
-      positions.set(t, last);
-    });
-
-    var cellsPerBeat = Math.max(1, pyRound(beatMs / cellMs));
-
+    if (!core || !core.layoutAxis) throw new Error('请加载配套版本的 sky-core.js');
+    var axis = core.layoutAxis(uniq, bpm, !!parts, rhythm, barOverride);
+    var positions = new Map();
+    uniq.forEach(function (t, i) { positions.set(t, axis.positions[i]); });
     var columns = {};
     var maxCol = -1;
     for (var k = 0; k < notes.length; k++) {
@@ -187,8 +160,9 @@
     return {
       t0: t0,
       t1: t1,
-      cellMs: cellMs,
-      cellsPerBeat: cellsPerBeat,
+      cellMs: axis.cellMs,
+      cellsPerBeat: axis.cellsPerBeat,
+      bars: axis.bars,
       columns: columns,
       parts: parts,
       totalCols: maxCol + 1,
@@ -204,11 +178,12 @@
     var o = {
       mode: opts.mode === 'numbers' ? 'numbers' : 'keys',
       tempo: opts.tempo || null,
+      rhythm: opts.rhythm || null,
       scale: Number(opts.scale) > 0 ? Number(opts.scale) : 2,
       light: !!opts.light,
       colsPerRow: Number(opts.colsPerRow) > 0 ? Math.floor(opts.colsPerRow) : 0,
       beatsPerRow: Number(opts.beatsPerRow) > 0 ? Math.floor(opts.beatsPerRow) : 0,
-      beatsPerBar: Number(opts.beatsPerBar) > 0 ? Math.floor(opts.beatsPerBar) : 4,
+      beatsPerBar: Number(opts.beatsPerBar) >= 1 ? Math.floor(opts.beatsPerBar) : null,
       maxRows: Number(opts.maxRows) >= 0 ? Math.floor(opts.maxRows) : 0,
       legend: opts.legend === undefined ? true : !!opts.legend,
       barNumbers: opts.barNumbers === undefined ? true : !!opts.barNumbers,
@@ -275,7 +250,7 @@
   function plan(song, opts) {
     opts = normalizeOpts(opts);
     var s = opts.scale;
-    var grid = buildGrid(song);
+    var grid = buildGrid(song, opts.rhythm, opts.beatsPerBar);
     var m = metrics(s, opts.mode, grid.maxChord);
     var colStep = m.colW + m.colGap;
 
@@ -288,7 +263,10 @@
       colsPerRow = defaultColsPerRow(opts.mode);
     }
 
-    var barCols = Math.max(1, pyRound(opts.beatsPerBar * grid.cellsPerBeat));
+    // barCols describes the opening meter only. For changes use grid.bars.
+    var opening = opts.rhythm && opts.rhythm.meters && opts.rhythm.meters[0];
+    var barBeats = opts.beatsPerBar || (opening && opening[0] === 0 ? 4 * opening[1] / opening[2] : 4);
+    var barCols = Math.max(1, pyRound(barBeats * grid.cellsPerBeat));
     var totalCols = Math.max(1, grid.totalCols);
     if (!Number.isFinite(totalCols) || totalCols > 2000000) throw new Error('乐谱留白过长，请检查琴谱时间');
     var totalRows = Math.max(1, Math.ceil(totalCols / colsPerRow));
@@ -319,8 +297,12 @@
     var width = Math.ceil(innerW + margin * 2);
 
     // 数字谱行高按「本行实际复音」算，否则一处大和弦会让全篇留白
-    var rowHeights = [], chordOffsets = [];
+    var rowHeights = [], chordOffsets = [], barNumbers = [];
+    var barIndex = 0, barLines = new Map(grid.bars);
     for (var r = 0; r < totalRows; r++) {
+      var first = r * colsPerRow;
+      while (barIndex + 1 < grid.bars.length && grid.bars[barIndex + 1][0] <= first) barIndex++;
+      barNumbers.push(grid.bars.length ? grid.bars[barIndex][1] : Math.floor(first / barCols) + 1);
       if (opts.mode !== 'numbers') {
         rowHeights.push(m.colH);
       } else {
@@ -363,6 +345,8 @@
       colStep: colStep,
       colsPerRow: colsPerRow,
       barCols: barCols,
+      barNumbers: barNumbers,
+      barLines: barLines,
       totalCols: totalCols,
       totalRows: totalRows,
       rowsPerPage: rowsPerPage,
@@ -492,7 +476,7 @@
         bits.push(speed);
       }
       bits.push((song.notes || []).length + ' 音', fmtDuration(grid.durationMs));
-      if (!tempo || grid.cellMs > 60000 / song.bpm + 1e-6) bits.push('约 ' + fmtNum(grid.cellMs) + ' ms/格');
+      if (!opts.rhythm && (!tempo || grid.cellMs > 60000 / song.bpm + 1e-6)) bits.push('约 ' + fmtNum(grid.cellMs) + ' ms/格');
       var pl = Math.trunc(song.pitchLevel || 0);
       bits.push(pl === 0 ? 'C 调' : 'pitchLevel ' + pl);
 
@@ -518,7 +502,7 @@
       var lastCol = Math.min(firstCol + P.colsPerRow, P.totalCols);
 
       if (opts.barNumbers) {
-        var barNo = Math.floor(firstCol / P.barCols) + 1;
+        var barNo = P.barNumbers[rowIdx];
         ctx.font = font(m.fsSmall);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -553,7 +537,7 @@
       var lineH = rh + 6.0 * s;
       var marks = [];
       for (var c = firstCol; c < lastCol; c++) {
-        if (c % P.barCols === 0) marks.push(c);
+        if (P.barLines.size ? P.barLines.has(c) : c % P.barCols === 0) marks.push(c);
       }
       if (marks.indexOf(lastCol) < 0) marks.push(lastCol);
 
@@ -704,7 +688,7 @@
   }
 
   return {
-    VERSION: '2.2.1',
+    VERSION: '2.2.2',
     KEY_COLS: KEY_COLS,
     KEY_ROWS: KEY_ROWS,
     KEY_COUNT: KEY_COUNT,

@@ -26,6 +26,7 @@ struct Preferences {
     base: String,
     tempo: String,
     grid: String,
+    low_drift: bool,
     poly: String,
     bits: String,
     ppq: String,
@@ -59,19 +60,20 @@ impl Default for Preferences {
             base: "60".into(),
             tempo: "".into(),
             grid: "0.25".into(),
+            low_drift: false,
             poly: "0".into(),
             bits: "16".into(),
             ppq: "480".into(),
-            length: "0.25".into(),
+            length: String::new(),
             verify: true,
             preview: false,
             use_virtual: false,
             scale: "2".into(),
-            layout_revision: 1,
+            layout_revision: 3,
             rows: "0".into(),
             cols: "8".into(),
             beats: "0".into(),
-            bar: "4".into(),
+            bar: String::new(),
             light: false,
             legend: true,
             bar_nums: true,
@@ -100,6 +102,7 @@ impl Preferences {
             base: w.get_opt_base().to_string(),
             tempo: w.get_opt_tempo().to_string(),
             grid: w.get_opt_grid().to_string(),
+            low_drift: w.get_opt_low_drift(),
             poly: w.get_opt_poly().to_string(),
             bits: w.get_opt_bits().to_string(),
             ppq: w.get_opt_ppq().to_string(),
@@ -108,7 +111,7 @@ impl Preferences {
             preview: w.get_opt_preview(),
             use_virtual: w.get_opt_virtual(),
             scale: w.get_opt_scale().to_string(),
-            layout_revision: 1,
+            layout_revision: 3,
             rows: w.get_opt_rows().to_string(),
             cols: w.get_opt_cols().to_string(),
             beats: w.get_opt_beats().to_string(),
@@ -131,10 +134,12 @@ impl Preferences {
         w.set_opt_base(self.base.as_str().into());
         w.set_opt_tempo(self.tempo.as_str().into());
         w.set_opt_grid(self.grid.as_str().into());
+        w.set_opt_low_drift(self.low_drift);
         w.set_opt_poly(self.poly.as_str().into());
         w.set_opt_bits(self.bits.as_str().into());
         w.set_opt_ppq(self.ppq.as_str().into());
-        w.set_opt_length(self.length.as_str().into());
+        let old_length = self.layout_revision < 3 && self.length == "0.25";
+        w.set_opt_length(if old_length { "" } else { self.length.as_str() }.into());
         w.set_opt_verify(self.verify);
         w.set_opt_preview(self.preview);
         w.set_opt_virtual(self.use_virtual);
@@ -153,7 +158,15 @@ impl Preferences {
             .into(),
         );
         w.set_opt_beats(self.beats.as_str().into());
-        w.set_opt_bar(self.bar.as_str().into());
+        // Old installations persisted "4" even when the field was never touched.
+        w.set_opt_bar(
+            if self.layout_revision < 2 && self.bar == "4" {
+                ""
+            } else {
+                self.bar.as_str()
+            }
+            .into(),
+        );
         w.set_opt_light(self.light);
         w.set_opt_legend(self.legend);
         w.set_opt_bar_nums(self.bar_nums);
@@ -214,6 +227,8 @@ impl Preferences {
             } else {
                 int(&self.poly, "复音上限")?
             },
+            low_drift: !rev && self.low_drift,
+            include_rhythm: image,
             grid: if rev {
                 0.25
             } else {
@@ -234,13 +249,15 @@ impl Preferences {
         } else {
             480
         };
-        let length = if rev && !only {
-            num(&self.length, "音长")?
+        let text = self.length.trim().to_ascii_lowercase();
+        let length = if !rev || only || text.is_empty() {
+            m2sky_core::midi::NoteLength::Auto
+        } else if let Some(ms) = text.strip_suffix("ms") {
+            m2sky_core::midi::NoteLength::from_options(None, Some(num(ms, "毫秒音长")?))?
         } else {
-            0.25
+            m2sky_core::midi::NoteLength::from_options(Some(num(&text, "音长")?), None)?
         };
         ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
-        ensure!(length > 0., "音长必须大于 0");
         let render = Layout {
             light: self.light,
             legend: self.legend,
@@ -261,10 +278,10 @@ impl Preferences {
             } else {
                 0
             },
-            bar: if image {
-                int(&self.bar, "每小节拍数")?
+            bar: if image && !self.bar.trim().is_empty() {
+                Some(int(&self.bar, "每小节拍数")?)
             } else {
-                4
+                None
             },
             beats: if image {
                 int(&self.beats, "每行拍数")?
@@ -276,7 +293,7 @@ impl Preferences {
             render.scale > 0. && render.scale <= 16.,
             "缩放倍数应大于 0 且不超过 16"
         );
-        ensure!(render.bar > 0, "每小节拍数必须大于 0");
+        ensure!(render.bar != Some(0), "每小节拍数必须大于 0");
         Ok(Job {
             input: PathBuf::new(),
             out: None,

@@ -117,11 +117,12 @@ export component MainWindow inherits Window {
     in-out property <int> opt-encoding: 0;
     in-out property <string> opt-base: "60";
     in-out property <string> opt-tempo: "";
+    in-out property <bool> opt-low-drift: false;
     in-out property <string> opt-grid: "0.25";
     in-out property <string> opt-poly: "0";
     in-out property <string> opt-bits: "16";
     in-out property <string> opt-ppq: "480";
-    in-out property <string> opt-length: "0.25";
+    in-out property <string> opt-length: "";
     in-out property <bool> opt-verify: true;
     in-out property <bool> opt-preview: false;
     in-out property <bool> opt-virtual: false;
@@ -129,7 +130,7 @@ export component MainWindow inherits Window {
     in-out property <string> opt-rows: "0";
     in-out property <string> opt-cols: "8";
     in-out property <string> opt-beats: "0";
-    in-out property <string> opt-bar: "4";
+    in-out property <string> opt-bar: "";
     in-out property <bool> opt-light: false;
     in-out property <bool> opt-legend: true;
     in-out property <bool> opt-bar-nums: true;
@@ -325,6 +326,7 @@ Field { label: "强制恒速  (BPM)"; LineEdit { text <=> root.opt-tempo; placeh
 Field { label: "复音上限  (0 不限)"; LineEdit { text <=> root.opt-poly; placeholder-text: ""; } } }
                                 if root.opt-format < 3: HorizontalLayout { spacing: 16px; Field { label: "每页拍数"; LineEdit { text <=> root.opt-bits; placeholder-text: ""; } }
 Field { label: "琴谱编码"; ComboBox {model: ["UTF-16 LE  ·  推荐","UTF-8","UTF-8 BOM"]; current-index <=> root.opt-encoding;} } }
+                                CheckBox {text: "减少长曲累计漂移（网格为 0 时无效）"; checked <=> root.opt-low-drift;}
                                 CheckBox {text: "使用虚音组合（实验性，可能产生不协和音）"; checked <=> root.opt-virtual;}
                                 if root.opt-format < 3: CheckBox {text: "写入后回读自检"; checked <=> root.opt-verify;}
                             }
@@ -332,7 +334,7 @@ Field { label: "琴谱编码"; ComboBox {model: ["UTF-16 LE  ·  推荐","UTF-8"
                                 spacing: 11px;
                                 Section {text: "还原 MIDI";}
                                 HorizontalLayout { spacing: 16px; Field { label: "分辨率  (PPQ)"; LineEdit { text <=> root.opt-ppq; placeholder-text: ""; } }
-Field { label: "音符长度  (拍)"; LineEdit { text <=> root.opt-length; placeholder-text: ""; } } }
+Field { label: "音长（拍或毫秒）"; LineEdit { text <=> root.opt-length; placeholder-text: "自动，例 0.25 或 120ms"; } } }
                                 Field { label: "最低键 MIDI 音高  (0–103)"; LineEdit { text <=> root.opt-base; placeholder-text: ""; } }
                                 Label {text: "多曲目琴谱只还原第一首，图片可导出全部曲目。"; font-size: 12px; color: C.muted; height: 22px;}
                             }
@@ -344,7 +346,7 @@ Field { label: "音符长度  (拍)"; LineEdit { text <=> root.opt-length; place
 Field { label: "每张行数  (0 为整首长图)"; LineEdit { text <=> root.opt-rows; placeholder-text: ""; } } }
                                 HorizontalLayout { spacing: 16px; Field { label: "每行格数  (默认 8)"; LineEdit { text <=> root.opt-cols; placeholder-text: ""; } }
 Field { label: "每行拍数  (优先于列数)"; LineEdit { text <=> root.opt-beats; placeholder-text: ""; } } }
-                                Field { label: "每小节拍数"; LineEdit { text <=> root.opt-bar; placeholder-text: ""; } }
+                                Field { label: "每小节拍数（四分音符）"; LineEdit { text <=> root.opt-bar; placeholder-text: "跟随 MIDI，TXT 默认 4"; } }
                                 HorizontalLayout { spacing: 16px; CheckBox {text: "白底黑字"; checked <=> root.opt-light;}
 CheckBox {text: "标注小节号"; checked <=> root.opt-bar-nums;} }
                                 CheckBox {text: "显示标题和谱面参数"; checked <=> root.opt-meta;}

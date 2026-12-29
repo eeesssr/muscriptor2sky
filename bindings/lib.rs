@@ -16,11 +16,19 @@ enum Request {
     About,
     ReadMidi,
     Convert(Options),
+    ReadRhythm(Options),
     MidiToSky(Midi, Options),
     WriteSky(Vec<(i64, usize, u8)>, Options, f64),
     ReadSky,
-    Reverse(i32, i32, f64),
-    SkyToMidi(Vec<(i64, u8, usize)>, f64, i32, i32, f64),
+    Reverse(i32, i32, Option<f64>, Option<f64>),
+    SkyToMidi(
+        Vec<(i64, u8, usize)>,
+        f64,
+        i32,
+        i32,
+        Option<f64>,
+        Option<f64>,
+    ),
     Verify,
     Preview(Vec<(i64, usize, u8)>),
     WriteMidi(Vec<(i64, u8, u8, u8)>, i32, u8, i64),
@@ -32,6 +40,13 @@ enum Request {
     Fold(i32, i32, i32),
     Snap(i32, Vec<i32>, bool),
     GridCompatible(Vec<i64>, f64),
+    Axis(
+        Vec<i64>,
+        f64,
+        bool,
+        Option<core::layout::Rhythm>,
+        Option<usize>,
+    ),
     BeatUnit(f64),
     SafeBpm(f64, f64),
     Round(f64),
@@ -69,13 +84,17 @@ fn mapped(m: Midi, o: Options, write: bool) -> Result<Output> {
         stat["virtual"] = json!(r.virtual_count);
     }
     let percent = |count: usize| 100. * count as f64 / r.melody as f64;
-    let info = json!({
+    let mut info = json!({
         "bpm":song.bpm,"tempo":r.tempo,"transpose":r.transpose,"unitMs":r.unit,"timeUnitBeats":1.0,
         "range":[o.root,o.root+24],"stat":stat,"drums":r.drums,"src":r.src,
         "playability":percent(r.playable),
         "melody":{"total":r.melody,"kept":r.kept,"rate":percent(r.kept)},
         "pitchLevel":song.pitch_level,"gridOk":r.grid_ok,
+        "maxDriftMs":r.max_drift_ms,
     });
+    if o.include_rhythm {
+        info["rhythm"] = serde_json::to_value(r.rhythm)?;
+    }
     let bytes = if write {
         core::encode(&song, &o)?
     } else {
@@ -112,6 +131,7 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
             )
         }
         ReadMidi => Output::data(midi::read(input)?),
+        ReadRhythm(opts) => Output::data(core::read_rhythm(input, opts)?),
         Convert(opts) => mapped(midi::read(input)?, opts, true),
         MidiToSky(m, opts) => mapped(m, opts, false),
         WriteSky(notes, o, bpm) => {
@@ -153,14 +173,19 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                     .collect::<Vec<_>>(),
             )
         }
-        Reverse(root, ppq, len) => {
+        Reverse(root, ppq, len, ms) => {
             let song = core::decode(input)?.remove(0);
             Output::both(
                 json!({"name":song.name,"notes":song.notes.len(),"bpm":song.bpm}),
-                core::to_midi(&song, root, ppq, len)?,
+                midi::to_midi_with_length(
+                    &song,
+                    root,
+                    ppq,
+                    midi::NoteLength::from_options(len, ms)?,
+                )?,
             )
         }
-        SkyToMidi(notes, bpm, root, ppq, len) => {
+        SkyToMidi(notes, bpm, root, ppq, len, ms) => {
             let song = Song {
                 name: String::new(),
                 author: String::new(),
@@ -171,7 +196,12 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
                     .map(|(t, layer, k)| (t, k, layer))
                     .collect(),
             };
-            Output::binary(core::to_midi(&song, root, ppq, len)?)
+            Output::binary(midi::to_midi_with_length(
+                &song,
+                root,
+                ppq,
+                midi::NoteLength::from_options(len, ms)?,
+            )?)
         }
         Verify => Output::data(core::verify(input)?),
         Preview(notes) => {
@@ -254,6 +284,13 @@ fn dispatch(request: &str, input: &[u8]) -> Result<Output> {
             times.sort_unstable();
             Output::data(timing::compatible(&times, bpm))
         }
+        Axis(times, bpm, split, rhythm, bar) => Output::data(core::layout::axis(
+            &times,
+            bpm,
+            split,
+            rhythm.as_ref(),
+            bar,
+        )?),
         BeatUnit(bpm) => Output::data(timing::beat_unit_ms(bpm)),
         SafeBpm(bpm, tol) => Output::data(timing::grid_safe_bpm(bpm, tol)),
         Round(x) => Output::data(x.round_ties_even() as i64),

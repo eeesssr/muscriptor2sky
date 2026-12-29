@@ -1,112 +1,57 @@
-# m2sky 桌面版 2.2.1
+# m2sky 桌面版
 
-[下载 m2sky-2.2.1.exe](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.1/m2sky-2.2.1.exe) · [发布说明与校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.1)
+[下载 Windows x64 正式版 2.2.2](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.2/m2sky-2.2.2.exe) · [校验值](https://github.com/eeesssr/muscriptor2sky/releases/tag/desktop-v2.2.2) · [更新日志](CHANGELOG.md)
 
-Windows x64 单文件版，转换、读写和图片导出均在本机运行。双击 `m2sky-2.2.1.exe` 即可打开窗口。用户端无需安装 Rust、Python、Pillow 或 WebView2。
+双击 EXE 即可使用。转换、预览和绘图都在本机完成。
 
-## 使用
+## 转换与导图
 
-1. 把一个或多个同类型的文件拖进窗口，或者点击「选择文件」。也可以从 Windows 资源管理器把文件拖到 EXE 上。
-2. 输入为 MIDI 时，默认输出 SkyStudio 的 UTF-16 LE 琴谱。输入为 TXT 时，默认把第一首曲目还原为 MIDI。多曲目 TXT 导出图片时会处理全部曲目。
-3. 「输出格式」还可以选择附带图片或仅生成图片。键位谱使用 5 × 3 键盘，数字谱用简谱数字。默认每行最多 8 格，每首输出一张长图。「高级选项」中每张行数为 0 表示整首长图，输入正整数可手动分页。首次读取 2.0.0 保存的原始设置时，旧的 8 行分页会切换为每行 8 格、整首一张。
-4. 默认保存到原目录。用「浏览」选择其他目录，点路径旁的 × 恢复原目录。窗口遇到同名文件会加序号。
-5. 点击「开始转换」或「导出图片」。完成后点「详情」查看演奏速度、统计、警告和文件路径。如果启用简谱预览，窗口列出前 128 组，命令行显示全部。
-6. 右上角可切换浅色和深色。「关于」中的外观可恢复跟随系统。
+1. 选择文件或直接拖进窗口。可批量导入，同一批请使用同一种输入格式，单个文件最多 128 MiB。
+2. 选择「输出格式」和保存目录，点击「开始转换」或「导出图片」。
+3. 在「详情」查看输出位置和网格提示。窗口默认保存在原目录，同名文件自动加序号。
 
-### 同时导出两种图片
+| 输入或选项 | 结果 |
+|---|---|
+| MIDI | SkyStudio TXT。识别到[旋律与和弦](../README.md#旋律与和弦)时分层保存 |
+| TXT | 第一首还原为 MIDI，导图时包含所有曲目 |
+| 格子谱+简谱 | 只生成两种 PNG，分别以 `_格子谱`、`_简谱` 结尾 |
+| 每张行数 | `0` 为整首长图，填 `8` 则每 8 行分页，两种图各自编号 |
 
-导入 MIDI 或 TXT，在「输出格式」里选择「格子谱+简谱」，点击「导出图片」。默认保存为 `曲名_格子谱.png` 和 `曲名_简谱.png`，此选项只生成图片。单独导出也会添加对应后缀。分页时各自从 `-1` 开始编号。重复导出已有图片时，窗口自动添加 ` (2)` 等序号。
+要跳过单文件确认，先选好输出格式，在「高级选项 → 导入与转换」勾选「导入单个文件后自动转换」。批量或多曲目 TXT 仍需手动开始。
 
-命令行可用 `m2sky sky2png song.txt --mode both`。需要同时生成琴谱和两张图时，使用 `m2sky song.mid --png --mode both`。单图模式会保留手动指定的 PNG 名称，双图模式下 `-o score.png` 会生成 `score_格子谱.png` 和 `score_简谱.png`。
+![自动转换选项](../docs/img/auto-convert.png)
 
-### 跳过单文件确认
+## 节奏和音长
 
-先选定「输出格式」和「保存位置」。进入「高级选项」→「导入与转换」，勾选「导入单个文件后自动转换」，点「完成」。此项默认关闭，从下次导入起生效。修改设置不会触发当前文件重新转换。
-
-- 选择一个文件、拖入窗口、从资源管理器拖到 EXE 或使用 `--gui` 打开单文件，都会按当前设置转换。
-- 多文件和多曲目 TXT 仍需点击「开始转换」或「导出图片」。混合 MIDI 和 TXT、无效文件或参数会显示提示。
-- 若需先修改曲名或输出选项，可在导入前取消勾选。重置高级选项也会关闭自动转换。
-
-![高级选项中的单文件自动转换](../docs/img/auto-convert.png)
-
-### 旋律与和弦
-
-MIDI 中的「旋律 / 和弦」或 `Melody / Chords` 轨分别写为 `1Key` 和 `2Key`，详情显示各自的音符数。没有成对轨名时只识别分工明确的一对单音轨和和弦轨。单轨或无法判断时保留原来的单层输出。具体规则见[声部说明](../README.md#旋律与和弦)。
-
-数字谱分行显示两个声部，键位谱保留同时按键。只有第 1、2 声部且两者都有音符的 TXT 会还原为两条具名 MIDI 轨。
-
-### 偏好和速度
-
-窗口会把偏好保存到 `%LOCALAPPDATA%\m2sky\preferences.json`。曲名、作者、编曲和扒谱署名只对当前这批有效。删除偏好文件可重置全部设置。命令行独立使用默认参数，不读取窗口偏好。
-
-变速 MIDI 的详情列出起始 BPM 和速度范围，指定强制恒速时显示指定值。直接从 MIDI 导出的图片会标明速度。单独打开 TXT 时无法还原原曲速度，因此只显示每格毫秒数。
-
-## 检查更新
-
-打开右上角「关于」，点击「检查更新」。发现新版本后，主页会出现「有新版本」提示，点击后可在「关于」里选择「前往下载」，由默认浏览器打开对应的 GitHub Release。其他时候也可直接打开 Releases 列表。
-
-「启动时自动检查更新」默认开启，取消勾选后会保存设置。每次启动窗口时最多自动检查一次，手动检查可随时使用。后台只向 GitHub 查询公开发布信息，不上传乐谱。检查失败不影响转换，不会自动下载安装程序。命令行不联网检查更新。
-
-检查范围为最近 100 条发布记录中带 EXE 的正式版，标签形如 `desktop-v2.2.1` 或 `v2.2.1`。预发布版和草稿不会触发提示。
+- 长曲逐渐错拍时，可在「高级选项 → 音高与节奏」勾选「减少长曲累计漂移」。默认关闭，网格为 0 时无效。
+- MIDI 直出图片时，「每小节拍数」留空跟随拍号和变拍，缺省 4/4。填数字可固定每小节的四分音符数。单独打开 TXT 只能从时间间隔推断排版。
+- 「还原 MIDI」中的音长留空取 0.25 谱面拍和 100 毫秒中较大者，填 `120ms` 指定毫秒，填 `0.25` 指定谱面拍。自动和毫秒模式会在同声部同键再次起音时提前收音。
+- 升级后，旧版保存的默认值「每小节 4 拍」和「音长 0.25」会切换为自动，需要固定值可重新填写。
 
 ## 命令行
 
-以下命令使用 Release 中的文件名。在 PowerShell 中从 EXE 所在目录运行。Windows 图形程序在部分终端会立即返回提示符。如需同步等待并显示输出，可以像下面这样把结果传给 `Out-Host`。
+在下载目录打开 PowerShell，运行以下命令。命令行不读取窗口偏好，已有输出需改名或明确加 `--force`。
 
 ```powershell
-.\m2sky-2.2.1.exe --help | Out-Host
-.\m2sky-2.2.1.exe '.\song.mid' -n '曲名' -a '作者' --verify --preview | Out-Host
-.\m2sky-2.2.1.exe '.\song.mid' --pitch-level 3 --max-poly 4 --png --mode numbers | Out-Host
-.\m2sky-2.2.1.exe '.\song.txt' -o '.\restored.mid' --ppq 480 --note-len 0.25 | Out-Host
-.\m2sky-2.2.1.exe sky2png '.\song.txt' --light --max-rows 8 -o '.\score.png' | Out-Host
-.\m2sky-2.2.1.exe --gui '.\song.mid'
+.\m2sky-2.2.2.exe song.mid --verify --low-drift --png --mode both | Out-Host
+.\m2sky-2.2.2.exe song.txt --note-ms 120 --ppq 480 | Out-Host
+.\m2sky-2.2.2.exe sky2png song.txt --mode both --max-rows 8 | Out-Host
+.\m2sky-2.2.2.exe --help | Out-Host
 ```
 
-命令行反向转换默认生成 `song-restored.mid`。同名输出会报错，可用 `-o` 改名，或明确加 `--force` 替换旧结果。输入文件不能被覆盖。使用 `--png`、`sky2png` 或 `--png-only` 均默认生成每行 8 格的长图。长图过大时可指定 `--max-rows 8`。单个输入文件限制为 128 MiB。程序按行分段绘制，再连续写入同一张 PNG。
+## 设置与更新
 
-## 构建与回归测试
+偏好保存在 `%LOCALAPPDATA%\m2sky\preferences.json`。在「关于」里可以手动查更新或关闭启动时检查。只向 GitHub 查询正式版信息，不自动安装。命令行不检查更新。
 
-进入当前源码的 `desktop/`。使用带 MSVC 和 Windows SDK 的 Windows x64 开发环境、Rust stable 和 Cargo，在本目录执行以下命令。保留隐藏目录 `.cargo` 中的静态运行库设置。
+## 构建与验证
+
+在配好 Rust、MSVC 和 Windows SDK 的 Windows x64 环境中进入 `desktop/`，保留 `.cargo/`。最后两步需要 Python。
 
 ```powershell
 cargo build --release --locked
-cargo test -p m2sky-core --release --locked
+cargo test --workspace --locked
 python -m pip install -e ..
 python -X utf8 tests/parity.py target/release/m2sky.exe
 ```
 
-生成的 EXE 位于 `target/release/m2sky.exe`。Python 仅用于最后一项对照测试。测试脚本会读取仓库内的 124 组基准，检查正常输出和预期错误，并将反向 MIDI 与 Python 版逐字节比对。
-
-- `core/` 是独立的 Rust 库，提供 MIDI 与琴谱之间的双向转换、编解码和预览。可用 `cargo build -p m2sky-core --target wasm32-unknown-unknown --release --locked` 检查 WebAssembly 编译目标，须事先安装相应的 Rust 目标。网页与 Python 通过 `../bindings/` 引用同一个库，构建命令见仓库根目录 README。
-- `app/` 包含 Slint 界面、Windows 文件对话框、CLI 以及基于 GDI 的分页 PNG 导出。图片沿用原版网格逻辑，字体光栅化可能与 Pillow 有差异。
-- `THIRD_PARTY_NOTICES.txt` 随程序内嵌，运行 `m2sky.exe --licenses` 可查看。
-
-## 更新日志
-
-### 2.2.1（2026-12-28）
-
-- 新增「格子谱+简谱」及按谱种命名，修复空曲名 TXT 导图崩溃。
-
-### 2.2.0（2026-12-25）
-
-- 支持旋律、和弦双轨与双层 TXT 互转。详情、预览和数字谱展示两个声部。
-- 新增单文件自动转换开关，支持直接拖到 EXE。多文件和多曲目 TXT 保留手动确认。
-
-### 2.1.0（2026-12-21）
-
-- 窗口详情、命令行和图片按 MIDI 演奏速度标注 BPM，变速曲的详情同时显示速度范围。
-- 单独打开 TXT 时按毫秒显示时间网格，保留原有的琴谱编码和播放时序。
-
-### 2.0.2（2026-12-20）
-
-- 增加后台更新检查、持久化开关和 Release 下载入口。
-- 命令行增加同名输出保护。反向 MIDI 保留不同声部。拒绝 Type 2 混轨和非法时间。
-
-### 2.0.1（2026-12-20）
-
-- 图片默认每行 8 格，每首一张竖向 PNG。导出时分段绘制，支持保留自定义分页。
-- 首次启动自动迁移旧版默认的 8 行分页设置。
-
-### 2.0.0（2026-12-20）
-
-- 引入独立 Rust 转换核心、Slint 图形窗口和命令行共用的单文件程序。
+运行 `m2sky.exe --licenses` 可查看第三方许可。

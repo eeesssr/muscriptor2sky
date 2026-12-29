@@ -33,14 +33,14 @@ node web/tests/e2e-check.js
 预期输出：
 
 ```
-loaded: {"core":"object","render":"object","coreVer":"2.1.0","renderVer":"2.1.0"}
+loaded: {"core":"object","render":"object","coreVer":"2.2.2","renderVer":"2.2.2"}
 converted: {"notes":2242,"name":"test.txt"}
 render keys: {"pages":1,"sizes":["1068x18352"]}
 render numbers: {"pages":1,"first":"708x21343"}
 toBlob: {"size":...,"type":"image/png"}
 ```
 
-PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。模拟浏览器拒绝自动下载时，手动保存链接应仍可读取 PNG。重新转换后旧链接应移除。
+以上尺寸来自单独读取 TXT 的路径。MIDI 直出按拍位排版，示例尺寸为 1068 × 17932 和 708 × 20605。端到端测试还验证时间轴按需生成和复用、低漂移开关及本地 TXT 还原。PNG 体积随字体和浏览器而变。端到端脚本另校验下载的 txt 与 Python 示例逐字节一致、预览按需生成，以及 PNG 下载数与分页数一致。模拟浏览器拒绝自动下载时，手动保存链接应仍可读取 PNG。重新转换后旧链接应移除。
 
 尺寸要和 `sky2png --scale 2` 的输出对得上，否则说明
 JS 移植和 Python 版跑偏了。

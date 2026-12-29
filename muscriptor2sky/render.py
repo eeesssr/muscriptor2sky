@@ -40,6 +40,7 @@ SkyStudio 的 .txt 只能在编辑器里打开，分享给别人不方便：截�
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 import math
 import os
 import sys
@@ -48,7 +49,7 @@ import zlib
 from dataclasses import dataclass, replace
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
-from .core import DEGREE_NAMES, format_tempo, read_sky
+from .core import DEGREE_NAMES, format_tempo, read_sky, _value
 from ._output import output_file
 
 # ============================================================ 常量
@@ -147,13 +148,6 @@ def _font(size: int):
 
 # ============================================================ 工具
 
-def _gcd_list(values: Sequence[int]) -> int:
-    g = 0
-    for v in values:
-        g = math.gcd(g, abs(int(v)))
-    return g
-
-
 def _fmt_duration(ms: float) -> str:
     total = int(round(max(0.0, ms) / 1000.0))
     return "%d:%02d" % (total // 60, total % 60)
@@ -207,11 +201,12 @@ class Grid:
 
     t0: int                  # 第一个音的时间（ms）
     t1: int                  # 最后一个音的时间（ms）
-    cell_ms: float           # 最小格宽度（ms）
+    cell_ms: float           # TXT 格长或 MIDI 图片的平均格长（ms）
     cells_per_beat: int      # 一拍几个格
     columns: Dict[int, List[int]]   # 列号 -> 该列按下的键索引（升序）
     max_chord: int           # 最大复音
     parts: Optional[Dict[int, Tuple[List[int], List[int]]]] = None
+    bars: Optional[Dict[int, int]] = None
 
     @property
     def total_cols(self) -> int:
@@ -222,10 +217,10 @@ class Grid:
         return max(0, self.t1 - self.t0)
 
 
-def build_grid(song: dict) -> Grid:
+def build_grid(song: dict, rhythm=None, bar_override=None) -> Grid:
     """把 songNotes 摊到时间网格上。
 
-    先取时间戳间隔的整数 gcd，分辨率远细于典型间隔时压缩空列。
+    直接导出使用 MIDI 拍位。单独的 TXT 使用时间差公约数，必要时压缩空列。
     """
     notes = song.get("notes") or []
     if not notes:
@@ -234,35 +229,15 @@ def build_grid(song: dict) -> Grid:
     bpm = float(song.get("bpm") or 300.0)
     if bpm <= 0:
         bpm = 300.0
-    beat_ms = 60000.0 / bpm
 
     times = [int(n[0]) for n in notes]
     t0, t1 = min(times), max(times)
 
     uniq = sorted(set(times))
-    diffs = [b - a for a, b in zip(uniq, uniq[1:])]
-    cell_ms = float(_gcd_list(diffs)) if diffs else 0.0
     parts = {} if {n[1] for n in notes} == {1, 2} else None
-    # SkyStudio 可能把每一格的绝对时间分别舍入到整毫秒。
-    if parts is not None and cell_ms < 50 <= beat_ms and all(
-            abs(t - t0 - round((t - t0) / beat_ms) * beat_ms) <= 1 for t in uniq):
-        cell_ms = beat_ms
-    if cell_ms <= 0:
-        cell_ms = beat_ms
-
-    # 变速谱的时间单位可能远小于实际起音间隔。只在图片中压缩空格，
-    # 不能把相邻起音画成和弦。原始时间与谱面文件保持不变。
-    if diffs and cell_ms < 50:
-        typical = sorted(diffs)[(len(diffs) - 1) // 2]
-        if typical >= 4 * cell_ms:
-            cell_ms = float(min(typical, 250))
-    cell_ms = max(cell_ms, beat_ms / MAX_SUBDIVISION)
-    cells_per_beat = max(1, int(round(beat_ms / cell_ms)))
-    positions = {}
-    col = -1
-    for t in uniq:
-        col = max(col + 1, round((t - t0) / cell_ms))
-        positions[t] = col
+    axis = _value("axis", [uniq, bpm, parts is not None, rhythm, bar_override])
+    cell_ms, cells_per_beat = axis["cellMs"], axis["cellsPerBeat"]
+    positions = dict(zip(uniq, axis["positions"]))
     columns: Dict[int, List[int]] = {}
     for t, layer, idx in notes:
         col = positions[int(t)]
@@ -289,6 +264,7 @@ def build_grid(song: dict) -> Grid:
         columns=columns,
         max_chord=max_chord,
         parts=parts,
+        bars=dict(axis["bars"]) or None,
     )
 
 
@@ -301,13 +277,15 @@ class RenderOptions:
     light: bool = False
     cols_per_row: int = 0       # 0 = 默认每行 8 格
     beats_per_row: int = 0      # >0 时优先于 cols_per_row
-    beats_per_bar: int = 4
+    beats_per_bar: Optional[int] = None
     max_rows: int = 0           # 0 = 单张长图
     legend: bool = True
     bar_numbers: bool = True
     meta: bool = True
     title: Optional[str] = None
     tempo: Optional[dict] = None  # 转换时的 info["tempo"]，仅用于图头
+    rhythm: Optional[dict] = None  # 仅用于与该 MIDI 对应的单首谱面
+    bar_override: Optional[int] = None
 
 
 def default_cols_per_row(mode: str) -> int:
@@ -387,11 +365,18 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
     """输出像素带、曲目页数、当前页完整高度、是否为本页最后一带。"""
     Image, ImageDraw, _ = _require_pil()
     colors = LIGHT if opts.light else DARK
+    # Preserve RGB for render_song() callers. Saved PNGs use the grayscale palette.
+    if strip_height:
+        colors = {k: rgb[0] for k, rgb in colors.items()}
     s = float(opts.scale)
 
     if not math.isfinite(s) or s <= 0:
         raise ValueError("缩放倍数应为正数")
-    grid = build_grid(song)
+    override = opts.bar_override
+    if override is None:
+        override = opts.beats_per_bar
+    grid = build_grid(song, opts.rhythm, override)
+    boundaries = list(grid.bars or {})
     m = _metrics(s, opts.mode, grid.max_chord)
     col_step = m["col_w"] + m["col_gap"]
 
@@ -403,7 +388,7 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
     else:
         cols_per_row = default_cols_per_row(opts.mode)
 
-    bar_cols = max(1, int(round(opts.beats_per_bar * grid.cells_per_beat)))
+    bar_cols = max(1, int(round((override or 4) * grid.cells_per_beat)))
     total_cols = max(1, grid.total_cols)
     if total_cols > 2_000_000:
         raise ValueError("乐谱留白过长，请检查琴谱时间")
@@ -475,7 +460,7 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
             bottom = height if last else round(bottom_y - m["row_gap"] / 2)
             if not last and (not strip_height or bottom - top < strip_height):
                 continue
-            img = Image.new("RGB", (width, bottom - top), colors["bg"])
+            img = Image.new("L" if strip_height else "RGB", (width, bottom - top), colors["bg"])
             d = ImageDraw.Draw(img)
             y = margin
 
@@ -495,7 +480,7 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 if opts.tempo:
                     bits.append(format_tempo(opts.tempo, compact=True))
                 bits.extend(["%d 音" % len(song.get("notes") or []), _fmt_duration(grid.duration_ms)])
-                if not opts.tempo or grid.cell_ms > 60000.0 / bpm + 1e-6:
+                if not opts.rhythm and (not opts.tempo or grid.cell_ms > 60000.0 / bpm + 1e-6):
                     bits.append("约 %s ms/格" % _fmt_num(grid.cell_ms))
                 pl = int(song.get("pitchLevel") or 0)
                 bits.append("C 调" if pl == 0 else "pitchLevel %d" % pl)
@@ -513,7 +498,8 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 last_col = min(first_col + cols_per_row, total_cols)
 
                 if opts.bar_numbers:
-                    bar_no = first_col // bar_cols + 1
+                    bar_no = (grid.bars[boundaries[bisect_right(boundaries, first_col) - 1]]
+                              if grid.bars else first_col // bar_cols + 1)
                     _draw_text(d, (margin, row_y + rh / 2.0), "[%d]" % bar_no,
                                _font(int(m["fs_small"])), colors["dim"], anchor="lm")
 
@@ -540,7 +526,8 @@ def _iter_strips(song: dict, opts: RenderOptions, strip_height: int):
                 line_top = row_y - 3.0 * s
                 line_h = rh + 6.0 * s
                 lw = max(1, int(round(s * 0.75)))
-                marks = [c for c in range(first_col, last_col) if c % bar_cols == 0]
+                marks = [c for c in range(first_col, last_col)
+                         if (c in grid.bars if grid.bars else c % bar_cols == 0)]
                 if last_col not in marks:
                     marks.append(last_col)
                 for cidx in marks:
@@ -618,12 +605,12 @@ def _chunk(f, kind: bytes, data: bytes):
 def _save_png(f, bands, img, height, last):
     """把同一页的各带写进一条 PNG 压缩流，只保留一段位图。"""
     f.write(b"\x89PNG\r\n\x1a\n")
-    _chunk(f, b"IHDR", struct.pack(">IIBBBBB", img.width, height, 8, 2, 0, 0, 0))
-    compressor = zlib.compressobj(6)
+    _chunk(f, b"IHDR", struct.pack(">IIBBBBB", img.width, height, 8, 0, 0, 0, 0))
+    compressor = zlib.compressobj(3)
     while True:
         try:
             pixels = memoryview(img.tobytes())
-            stride = img.width * 3
+            stride = img.width
             for start in range(0, len(pixels), stride):
                 block = compressor.compress(b"\0") + compressor.compress(pixels[start:start + stride])
                 if block:
@@ -679,7 +666,7 @@ def _save_layout(songs, opts, out, force, source):
             try:
                 with output_file(path, source=source, force=force) as f:
                     if last:
-                        img.save(f, format="PNG", compress_level=6)
+                        img.save(f, format="PNG", compress_level=3)
                     else:
                         _save_png(f, bands, img, height, last)
             finally:

@@ -1,7 +1,10 @@
 //! Draw bounded strips with GDI and feed a single PNG stream per song or requested page.
 use crate::jobs::number;
 use anyhow::{Result, bail, ensure};
-use m2sky_core::{DEGREES, Song, gap};
+use m2sky_core::{
+    DEGREES, Song,
+    layout::{Rhythm, axis},
+};
 use std::io::Write;
 use std::{collections::BTreeMap, ptr::null_mut};
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
@@ -12,7 +15,7 @@ pub struct Layout {
     pub light: bool,
     pub cols: usize,
     pub beats: usize,
-    pub bar: usize,
+    pub bar: Option<usize>,
     pub rows: usize,
     pub legend: bool,
     pub bar_numbers: bool,
@@ -160,6 +163,7 @@ impl Layout {
         numbers: bool,
         title: &str,
         tempo_label: Option<&str>,
+        rhythm: Option<&Rhythm>,
         mut save: impl FnMut(&[u8], usize) -> Result<()>,
     ) -> Result<()> {
         let s = self.scale;
@@ -167,36 +171,12 @@ impl Layout {
             s.is_finite() && s > 0. && s <= 16.,
             "缩放倍数应大于 0 且不超过 16"
         );
-        ensure!(self.bar > 0, "每小节拍数必须大于 0");
         let mut times: Vec<_> = song.notes.iter().map(|n| n.0).collect();
         times.dedup();
         let beat = 60000. / song.bpm;
-        let mut cell = gap(&times) as f64;
-        // Some SkyStudio files round each fractional grid position to whole
-        // milliseconds. Recover that spacing instead of inventing empty cells.
-        if song.has_parts()
-            && cell < 50.
-            && beat >= 50.
-            && times.iter().all(|t| {
-                let dt = (t - times[0]) as f64;
-                (dt - (dt / beat).round() * beat).abs() <= 1.
-            })
-        {
-            cell = beat;
-        }
-        if cell == 0. {
-            cell = beat;
-        }
-        if times.len() > 1 && cell < 50. {
-            let mut distances: Vec<_> = times.windows(2).map(|w| w[1] - w[0]).collect();
-            distances.sort_unstable();
-            let typical = distances[(distances.len() - 1) / 2] as f64;
-            if typical >= 4. * cell {
-                cell = typical.min(250.)
-            }
-        }
-        cell = cell.max(beat / 16.);
-        let cpb = (beat / cell).round_ties_even().max(1.) as usize;
+        let axis = axis(&times, song.bpm, song.has_parts(), rhythm, self.bar)?;
+        let cell = axis.cell_ms;
+        let cpb = axis.cells_per_beat;
         let cols = if self.beats > 0 {
             self.beats.saturating_mul(cpb)
         } else if self.cols > 0 {
@@ -205,14 +185,11 @@ impl Layout {
             8
         };
         ensure!(cols <= 4096, "单行列数过多，请减少每行拍数或列数");
-        let bars = cpb.saturating_mul(self.bar);
-        let mut count = 0;
+        let bars = cpb.saturating_mul(self.bar.unwrap_or(4));
+        let count = axis.positions.last().unwrap() + 1;
         let split = numbers && song.has_parts();
         let mut grid = BTreeMap::new();
-        for notes in song.notes.chunk_by(|a, b| a.0 == b.0) {
-            let col =
-                (((notes[0].0 - times[0]) as f64 / cell).round_ties_even() as usize).max(count);
-            ensure!(col < 2_000_000, "乐谱留白过长，请检查琴谱时间");
+        for (notes, &col) in song.notes.chunk_by(|a, b| a.0 == b.0).zip(&axis.positions) {
             let mut upper = Vec::new();
             let mut lower = Vec::new();
             for &(_, key, layer) in notes {
@@ -229,7 +206,6 @@ impl Layout {
                 lower.reverse();
             }
             grid.insert(col, (upper, lower));
-            count = col + 1;
         }
         let n = count.div_ceil(cols);
         let rows = if self.rows == 0 { n } else { self.rows.min(n) };
@@ -317,11 +293,12 @@ impl Layout {
                         let speed = tempo_label
                             .map(|s| format!("{s}   ·   "))
                             .unwrap_or_default();
-                        let extra = if tempo_label.is_none() || cell > beat + 1e-6 {
-                            format!("   ·   约 {} ms/格", number(cell))
-                        } else {
-                            String::new()
-                        };
+                        let extra =
+                            if rhythm.is_none() && (tempo_label.is_none() || cell > beat + 1e-6) {
+                                format!("   ·   约 {} ms/格", number(cell))
+                            } else {
+                                String::new()
+                            };
                         let pitch = if song.pitch_level == 0 {
                             "C 调".to_owned()
                         } else {
@@ -366,13 +343,19 @@ impl Layout {
                 for (r, &rh) in heights.iter().enumerate().take(r + 1).skip(first_row) {
                     let first = (start + r) * cols;
                     let last = (first + cols).min(count);
+                    let mut change = axis.bars.partition_point(|p| p.0 < first);
                     if self.bar_numbers {
+                        let number = if axis.bars.is_empty() {
+                            (first / bars + 1) as u64
+                        } else {
+                            axis.bars[axis.bars.partition_point(|p| p.0 <= first) - 1].1
+                        };
                         im.text(
                             [16., y, bar_label, rh],
                             7.5,
                             dim,
                             false,
-                            &format!("[{}]", first / bars + 1),
+                            &format!("[{number}]"),
                         );
                     }
                     if split {
@@ -382,7 +365,15 @@ impl Layout {
                     }
                     for c in first..=last {
                         let x = left + (c - first) as f64 * step;
-                        if c % bars == 0 || c == last {
+                        let bar_line = if axis.bars.is_empty() {
+                            c % bars == 0
+                        } else if axis.bars.get(change).is_some_and(|v| v.0 == c) {
+                            change += 1;
+                            true
+                        } else {
+                            false
+                        };
+                        if bar_line || c == last {
                             im.fill(x - space / 2. - 0.5, y - 3., stroke, 6. + rh, rule);
                         }
                         if c == last {

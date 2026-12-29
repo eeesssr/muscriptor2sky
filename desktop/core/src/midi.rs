@@ -23,6 +23,9 @@ pub struct Midi {
     pub tempos: Vec<(i64, i64)>,
     #[serde(default)]
     pub ntracks: u16,
+    /// Tick, numerator, actual denominator (not its SMF exponent).
+    #[serde(default)]
+    pub meters: Vec<(i64, u8, u32)>,
     /// Track names in file order, including empty tempo and percussion tracks.
     #[serde(default, alias = "trackNames")]
     pub track_names: Vec<String>,
@@ -86,6 +89,7 @@ pub fn read(data: &[u8]) -> Result<Midi> {
         notes: vec![],
         tempos: vec![],
         ntracks: tracks,
+        meters: vec![],
         track_names: vec![String::new(); tracks as usize],
         drums: 0,
     };
@@ -120,6 +124,9 @@ pub fn read(data: &[u8]) -> Result<Midi> {
                             m.track_names[track as usize] =
                                 name.trim_matches('\0').trim().to_owned();
                         }
+                    }
+                    if kind == 0x58 && len == 4 && payload[0] > 0 && payload[1] < 32 {
+                        m.meters.push((tick, payload[0], 1u32 << payload[1]));
                     }
                     if kind == 0x51 && len == 3 {
                         let us = u32::from_be_bytes([0, payload[0], payload[1], payload[2]]) as i64;
@@ -211,26 +218,84 @@ pub fn write_delta(buf: &mut Vec<u8>, n: i64) -> Result<()> {
     buf.push((n & 127) as u8);
     Ok(())
 }
+#[derive(Clone, Copy, Debug)]
+pub enum NoteLength {
+    Auto,
+    Beats(f64),
+    Milliseconds(f64),
+}
+impl NoteLength {
+    pub fn from_options(beats: Option<f64>, ms: Option<f64>) -> Result<Self> {
+        match (beats, ms) {
+            (None, None) => Ok(Self::Auto),
+            (Some(b), None) if b.is_finite() && b > 0. => Ok(Self::Beats(b)),
+            (None, Some(t)) if t.is_finite() && t > 0. => Ok(Self::Milliseconds(t)),
+            (Some(_), Some(_)) => bail!("音长不能同时指定拍数和毫秒"),
+            _ => bail!("音长应为正数"),
+        }
+    }
+}
+
+// Keep the original Rust API for callers specifying an exact beat length.
 pub fn to_midi(song: &Song, root: i32, ppq: i32, length: f64) -> Result<Vec<u8>> {
+    to_midi_with_length(song, root, ppq, NoteLength::Beats(length))
+}
+pub fn to_midi_with_length(
+    song: &Song,
+    root: i32,
+    ppq: i32,
+    length: NoteLength,
+) -> Result<Vec<u8>> {
     ensure!((0..=103).contains(&root), "最低键应为 0 至 103");
     ensure!((1..=32767).contains(&ppq), "PPQ 应为 1 至 32767");
-    ensure!(
-        length.is_finite() && length > 0.0 && length * ppq as f64 <= 0x0fffffff as f64,
-        "音长应为正数且在 MIDI 范围内"
-    );
     ensure!(song.bpm.is_finite() && song.bpm > 0., "BPM 必须大于 0");
     let pitches = keys(root);
     let tempo = round(60_000_000.0 / song.bpm).clamp(1, 0xffffff);
-    let dur = round(length * ppq as f64).max(1);
-    let mut events = Vec::new();
-    for &(ms, k, layer) in &song.notes {
+    let ticks_per_ms = ppq as f64 * 1000. / tempo as f64;
+    let ticks = match length {
+        NoteLength::Auto => {
+            // Round the floor UP to a tick; nearest can undershoot 100 ms.
+            let minimum = (100_000 * i64::from(ppq) + tempo - 1) / tempo;
+            (0.25 * ppq as f64).max(minimum as f64)
+        }
+        NoteLength::Beats(b) => b * ppq as f64,
+        NoteLength::Milliseconds(ms) => ms * ticks_per_ms,
+    };
+    ensure!(
+        ticks.is_finite() && ticks > 0. && ticks <= 0x0fffffff as f64,
+        "音长应为正数且在 MIDI 范围内"
+    );
+    let dur = round(ticks).max(1);
+    let mut events: Vec<(i64, u8, u8, u8)> = Vec::with_capacity(song.notes.len() * 2);
+    // API callers may supply an unsorted array. A later re-strike should
+    // shorten only the previous note on the same channel and physical key.
+    let mut ordered = std::borrow::Cow::Borrowed(song.notes.as_slice());
+    if !ordered.is_sorted_by_key(|n| n.0) {
+        ordered.to_mut().sort_by_key(|n| n.0);
+    }
+    let mut pending = [[None::<(usize, i64)>; 15]; 11];
+    for &(ms, k, layer) in ordered.iter() {
         // Layers 1..9 use MIDI channels 0..8. Keep layer 0 distinct and avoid drums (9).
         ensure!(layer <= 9, "琴谱声部应为 0 至 9");
         let channel = if layer == 0 { 10 } else { layer - 1 };
         ensure!(ms >= 0, "音符时间不能为负");
-        let t = round(ms as f64 / (tempo as f64 / 1000.) * ppq as f64);
+        let t = super::convert::nearest(ms as i128 * 1000 * ppq as i128, tempo as i128);
         ensure!(t < i64::MAX - dur, "琴谱时间过长");
         let pitch = *pitches.get(k).context("琴谱键位越界")? as u8;
+        if !matches!(length, NoteLength::Beats(_)) {
+            let last = &mut pending[channel as usize][k];
+            if let Some((off, prev_ms)) = *last {
+                if prev_ms == ms {
+                    continue;
+                }
+                ensure!(
+                    events[off - 1].0 < t,
+                    "同键起音间隔小于当前 MIDI 分辨率，请提高 PPQ"
+                );
+                events[off].0 = events[off].0.min(t);
+            }
+            *last = Some((events.len() + 1, ms));
+        }
         events.push((t, 0x90 | channel, pitch, 100));
         events.push((t + dur, 0x80 | channel, pitch, 64));
     }

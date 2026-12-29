@@ -215,7 +215,7 @@ test('normalizeOpts 给默认值', () => {
   assert.strictEqual(o.mode, 'keys');
   assert.strictEqual(o.scale, 2);
   assert.strictEqual(o.light, false);
-  assert.strictEqual(o.beatsPerBar, 4);
+  assert.strictEqual(o.beatsPerBar, null);
   assert.strictEqual(o.legend, true);
 });
 
@@ -314,4 +314,38 @@ test('隐藏元数据时仍绘制图例，分页分段只在首段绘制', () =>
   const canvas = {getContext: () => ctx};
   for (const strip of R.pageStrips(plan, 0)) R.drawPage(canvas, sheet, plan, 0, strip);
   assert.equal(labels.length, 15);
+});
+
+test('MIDI 十六分音符每 16 格一小节，跨行保留小节号和变拍位置', () => {
+  const S = require('../sky-core.js');
+  const events = Array.from({ length: 33 }, (_, i) =>
+    [[120*i,144,60,100], [120*i+50,128,60,0]]).flat();
+  const raw = S.writeMidiFile(events, 480, 0, 500000);
+  const result = S.convert(raw,{includeRhythm:true});
+  const sheet = S.readSky(result.bytes)[0];
+  assert.equal(sheet.bpm, 480);
+  const rhythm = result.info.rhythm;
+  const p = R.plan(sheet, { rhythm, maxRows: 2 });
+  assert.equal(p.barCols, 16);
+  assert.deepEqual(p.barNumbers, [1,1,2,2,3]);
+  assert.deepEqual(p.grid.bars, [[0,1],[16,2],[32,3]]);
+  const labels = [];
+  const ctx = {
+    measureText: t => ({width: t.length * 8}), save(){}, restore(){}, fillRect(){}, strokeRect(){},
+    fillText(t){if (t.startsWith('[')) labels.push(t);}};
+  for (let i = 0; i < p.pageCount; i++) R.drawPage({getContext:()=>ctx}, sheet, p, i);
+  assert.deepEqual(labels, ['[1]','[1]','[2]','[2]','[3]']);
+  rhythm.meters = [[0,3,4],[3,6,8]];
+  assert.deepEqual(R.plan(sheet, {rhythm}).grid.bars, [[0,1],[12,2],[24,3]]);
+  assert.deepEqual(R.plan(sheet, {rhythm,beatsPerBar:4}).barNumbers, p.barNumbers);
+});
+
+test('3/4 拍自动模式重复标准化无副作用，显式 4 拍才覆盖', () => {
+  const s = song(series(17,500),120);
+  const opts = {rhythm:{beats:Array.from({length:17},(_,i)=>i),meters:[[0,3,4]]}};
+  const a=R.plan(s,opts), b=R.plan(s,R.normalizeOpts(opts)), c=R.plan(s,a.opts);
+  assert.deepEqual(a.grid.bars,[[0,1],[3,2],[6,3],[9,4],[12,5],[15,6]]);
+  assert.deepEqual(b.grid.bars,a.grid.bars);
+  assert.deepEqual(c.grid.bars,a.grid.bars);
+  assert.deepEqual(R.plan(s,{...opts,beatsPerBar:4}).grid.bars,[[0,1],[4,2],[8,3],[12,4],[16,5]]);
 });

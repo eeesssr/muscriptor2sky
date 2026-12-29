@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "muscriptor2sky"
-version = "2.2.1"
+version = "2.2.2"
 description = "把 MIDI 转换成光遇（Sky: Children of the Light）15 键琴谱 txt，兼容 SkyStudio"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -43,6 +43,7 @@ image = ["Pillow>=9.0"]
 dev = ["pytest>=7.0", "Pillow>=9.0"]
 
 [project.urls]
+Changelog = "https://github.com/eeesssr/muscriptor2sky/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/eeesssr/muscriptor2sky"
 Repository = "https://github.com/eeesssr/muscriptor2sky"
 Issues = "https://github.com/eeesssr/muscriptor2sky/issues"

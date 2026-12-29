@@ -40,6 +40,12 @@ def check(d):
     assert '起始 80.48 BPM（变速）' in log and '76.36–106.17 BPM' in log,log
     assert 'TXT 时间网格 25 ms/格' in log and '2400 BPM' not in log,log
     print(log)
+    # Direct MIDI layout follows beats. TXT layout below deliberately keeps
+    # the independent, millisecond-only reference dimensions.
+    run(src, '-o', d/'musical.txt', '--png', '--mode', 'both', '--low-drift')
+    for name, expected in [('格子谱', (1068,17932)), ('简谱', (708,20605))]:
+        header=(d/f'musical_{name}.png').read_bytes()[:24]
+        assert (int.from_bytes(header[16:20],'big'),int.from_bytes(header[20:24],'big'))==expected
     fixed=run(src,'-o',d/'fixed.txt','--bpm','120')
     assert '强制恒速 120 BPM' in fixed and '速度范围' not in fixed,fixed
     for r,ppq,dur in [(60,480,.25),(58,960,.5),(0,96,1.25)]:
@@ -48,7 +54,20 @@ def check(d):
         assert 'TXT 时间网格 25 ms/格' in reverse and 'BPM' not in reverse.splitlines()[0],reverse
         core.sky_to_midi(out,d/'ref.mid',SimpleNamespace(root=r,ppq=ppq,note_len=dur,force=True))
         assert dest.read_bytes()==(d/'ref.mid').read_bytes()
-    print('Reverse MIDI byte parity passed')
+    short=d/'short.txt'
+    short.write_text(json.dumps([dict(bpm=12000,songNotes=[dict(time=t,key="1Key0") for t in (0,65,200)])]),encoding='utf8')
+    for flags,expected in [([], [65,100,100]), (['--note-ms','115'],[65,115,115]), (['--note-len','0.25'],[1.25]*3)]:
+        run(short,'--force',*flags)
+        assert [n.dur/96 for n in core.read_midi(d/'short-restored.mid').notes]==expected
+    run(short,'--note-len','1','--note-ms','75','--force',fail=True)
+    print('Reverse MIDI byte parity and duration controls passed')
+    regular=d/'drift.mid'
+    events=[(tick,st,60,vel) for i in range(1153)
+            for tick,st,vel in [(480*i,144,90),(480*i+1,128,0)]]
+    core.write_midi_file(regular,events,480,tempo_us=145631)
+    assert '最大偏差 425 ms' in run(regular,'--verify')
+    assert '最大偏差 2 ms' in run(regular,'--low-drift','--verify','-o',d/'fit.txt')
+    assert len(core.read_sky(d/'fit.txt')[0]['notes'])==1153
     sample=d/'original.mid'
     sample.write_bytes(src.read_bytes())
     run(sample)

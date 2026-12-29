@@ -1,12 +1,12 @@
 [package]
 name = "m2sky-bindings"
-version = "2.2.1"
+version = "2.2.2"
 edition = "2024"
 license = "MIT"
 publish = false
 description = "Python and WebAssembly bindings for m2sky-core"
 include = [
-    "/bindings/lib.rs", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md",
+    "/bindings/lib.rs", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md", "/CHANGELOG.md",
     "/pyproject.toml", "/muscriptor2sky/*.py", "/muscriptor2sky/py.typed",
 ]
 

@@ -128,3 +128,21 @@ fn layer_follows_source_even_after_quantization_and_virtual_notes() {
     assert!(song.notes.contains(&(0, 2, 2)));
     assert!(song.notes.contains(&(0, 10, 2)));
 }
+
+#[test]
+fn melody_track_wins_same_key_even_for_its_second_voice() {
+    let lead = [
+        0, 144, 60, 20, 0, 144, 72, 40, 120, 128, 60, 0, 0, 128, 72, 0,
+    ];
+    let backing = [
+        0, 144, 60, 115, 0, 144, 67, 100, 120, 128, 60, 0, 0, 128, 67, 0,
+    ];
+    for data in [
+        tracks(&[(b"Melody", &lead), (b"Chords", &backing)]),
+        tracks(&[(b"Chords", &backing), (b"Melody", &lead)]),
+    ] {
+        let (s, r) = convert(&data, &Options::default(), "").unwrap();
+        assert_eq!(s.notes, [(0, 0, 1), (0, 4, 2), (0, 7, 1)]);
+        assert_eq!((r.melody, r.kept, r.merged), (1, 1, 1));
+    }
+}

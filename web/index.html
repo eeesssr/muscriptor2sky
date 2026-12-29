@@ -326,7 +326,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
           <span class="label">复音上限 maxPoly</span>
           <select id="opt-maxpoly">
             <option value="0" selected>不限（默认）</option>
-            <option value="1">1（只保留主旋律）</option>
+            <option value="1">1（每次只按一键，优先旋律）</option>
             <option value="2">2</option>
             <option value="3">3</option>
             <option value="4">4</option>
@@ -370,6 +370,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
             <option value="utf-16" selected>utf-16（SkyStudio 标准）</option>
             <option value="utf-8">utf-8</option>
           </select>
+        </label>
+        <label class="field check">
+          <input id="opt-low-drift" type="checkbox">
+          <span>减少长曲累计漂移（网格为 0 时无效）</span>
         </label>
         <label class="field check">
           <input id="opt-virtual" type="checkbox">
@@ -440,6 +444,32 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     </div>
   </section>
 
+  <details class="card adv" id="restore">
+    <summary>从 SkyStudio TXT 还原 MIDI<span class="chev" aria-hidden="true">▾</span></summary>
+    <div class="adv-body">
+      <p class="tiny">在本机还原第一首曲目。自动音长以 100 毫秒为下限，遇同键重奏会提前结束。</p>
+      <div class="field-grid">
+        <label class="field"><span class="label">SkyStudio 琴谱</span>
+          <input id="restore-file" type="file" accept=".txt">
+        </label>
+        <label class="field"><span class="label">最低键 MIDI 音高</span>
+          <input id="restore-root" type="number" min="0" max="103" value="60">
+        </label>
+        <label class="field"><span class="label">音长单位</span>
+          <select id="restore-unit"><option value="auto">自动</option><option value="noteMs">毫秒</option><option value="noteLen">谱面拍</option></select>
+        </label>
+        <label class="field"><span class="label">音长</span>
+          <input id="restore-length" type="number" step="any" min="0" placeholder="自动" disabled>
+        </label>
+      </div>
+      <div class="result-actions">
+        <button class="btn" type="button" id="restore-btn" disabled>生成 MIDI</button>
+        <a id="restore-link" hidden>下载 MIDI</a>
+      </div>
+      <div id="restore-status" class="tiny" role="status"></div>
+    </div>
+  </details>
+
   <noscript>
     <div class="banner warn">这个页面需要 JavaScript 才能工作：转换全部在你的浏览器里完成，所以关掉脚本就没法转换。</div>
   </noscript>
@@ -501,20 +531,20 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
   </section>
 
   <footer class="foot">
-    <p><span id="foot-version">v2.2.1</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
+    <p><span id="foot-version">v2.2.2</span> · Rust / WASM · MIT 协议 · <a href="https://github.com/eeesssr/muscriptor2sky" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></p>
     <p class="tiny">转换与图片导出均在本机完成，MIDI 文件不会上传。</p>
   </footer>
 
 </div>
 
 <!-- 与 sw.js 的 CACHE_VERSION 同步。升级时旧 SW 仍可能控制本次导航。 -->
-<script src="sky-core.js?v=2.2.1" onerror="window.__skyCoreLoadFailed = true"></script>
-<script src="sky-render.js?v=2.2.1" onerror="window.__skyRenderLoadFailed = true"></script>
+<script src="sky-core.js?v=2.2.2-2" onerror="window.__skyCoreLoadFailed = true"></script>
+<script src="sky-render.js?v=2.2.2-2" onerror="window.__skyRenderLoadFailed = true"></script>
 <script>
 (function () {
   'use strict';
 
-  var REQUIRED = ['convert', 'preview'];
+  var REQUIRED = ['convert', 'preview', 'readRhythm', 'readSky', 'skyToMidi'];
 
   function byId(id) { return document.getElementById(id); }
 
@@ -528,6 +558,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     nameInput: byId('opt-name'),
     authorInput: byId('opt-author'),
     grid: byId('opt-grid'),
+    lowDrift: byId('opt-low-drift'),
     root: byId('opt-root'),
     bpm: byId('opt-bpm'),
     maxPoly: byId('opt-maxpoly'),
@@ -779,7 +810,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       grid: 0.25,
       maxPoly: 0,
       ppq: 480,
-      noteLen: 0.25,
+      noteLen: null,
       fileName: null
     };
     var d = core.DEFAULTS;
@@ -804,6 +835,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     if (pl !== null) o.pitchLevel = pl;
     if (els.encoding.value === 'utf-8' || els.encoding.value === 'utf-16') o.encoding = els.encoding.value;
     o.virtualNotes = !!els.virtual.checked;
+    o.lowDrift = !!els.lowDrift.checked;
     o.fileName = state.outName || null;
     return o;
   }
@@ -855,8 +887,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     }
 
     var outName = pickOutName(res);
-    // 先把结果存进 state，再渲染 —— render() 里要用 r.bytes 解析出 song 供图片导出，
-    // 顺序反了就会拿到 undefined。
+    // 下载保留原始字节，图片和预览使用同一次转换的音符与节拍。
     // 简谱预览不在这里算 —— 默认折叠，用户展开时才生成（见 renderPreviewOnDemand）
     state.result = { bytes: outBytes, name: outName, tempo: res.info && res.info.tempo };
     state.previewNotes = notes;
@@ -868,6 +899,8 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       notes: notes,
       verify: verify,
       verifyErr: verifyErr,
+      conversionOpts: opts,
+      songName: opts.name || (verify && verify.name) || baseName(outName),
       outName: outName
     });
   }
@@ -948,6 +981,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     if (info.range && info.range.length === 2) parts.push('音域 ' + info.range[0] + '–' + info.range[1]);
     if (num(info.pitchLevel) !== null) parts.push('pitchLevel ' + num(info.pitchLevel));
     if (num(info.unitMs) !== null) parts.push('TXT 时间网格 ' + num(info.unitMs) + ' ms/格');
+    if (num(info.maxDriftMs) !== null) parts.push('量化后网格对齐的最大偏差 ' + info.maxDriftMs + ' ms');
     if (typeof info.gridOk === 'boolean') parts.push(info.gridOk ? '时间间隔校验通过' : '网格可能不兼容，请尝试 0.25 拍');
     if (r.verify) {
       if (r.verify.encoding) parts.push('编码 ' + r.verify.encoding);
@@ -997,7 +1031,7 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
     els.outName.textContent = '输出文件名：' + r.outName;
     els.downloadBtn.disabled = false;
 
-    // 图片导出：把刚转出来的 txt 解析成 song 对象，供 sky-render 用
+    // 按需组装图像所需的三元组，保留上面的独立格式自检。
     state.renderSong = null;
     var imgErr = '';
     if (els.imgBtn) {
@@ -1008,14 +1042,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       } else if (!window.SkyCore) {
         imgErr = '核心脚本未加载，刷新页面再试';
       } else {
-        try {
-          var parsed = window.SkyCore.readSky(r.bytes);
-          state.renderSong = (parsed && parsed.length) ? parsed[0] : null;
-          if (!state.renderSong) imgErr = '这首曲子没有可渲染的音符';
-        } catch (eParse) {
-          state.renderSong = null;
-          imgErr = '解析琴谱失败：' + errorText(eParse);
-        }
+        state.renderSong = {
+          name: r.songName, bpm: info.bpm, pitchLevel: info.pitchLevel,
+          conversionOpts: r.conversionOpts, source: r.notes
+        };
       }
       els.imgBtn.disabled = !state.renderSong;
       if (els.imgNote) els.imgNote.textContent = imgErr;
@@ -1060,6 +1090,55 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       try { URL.revokeObjectURL(url); } catch (e5) {}
     }, 1500);
   }
+
+  // This independent picker must not reuse or invalidate the forward conversion.
+  (function restoreSheet() {
+    var file = byId('restore-file'), unit = byId('restore-unit'), length = byId('restore-length');
+    var button = byId('restore-btn'), link = byId('restore-link'), root = byId('restore-root');
+    var status = byId('restore-status'), revision = 0;
+    function clear() {
+      revision++;
+      if (link.hasAttribute('href')) URL.revokeObjectURL(link.href);
+      link.removeAttribute('href');
+      link.hidden = true;
+      status.textContent = '';
+      button.disabled = !file.files.length || !checkCore(window.SkyCore).ok;
+    }
+    file.addEventListener('change', clear);
+    root.addEventListener('input', clear);
+    length.addEventListener('input', clear);
+    unit.addEventListener('change', function () {
+      length.disabled = unit.value === 'auto';
+      length.value = length.disabled ? '' : (unit.value === 'noteMs' ? '120' : '0.25');
+      clear();
+    });
+    button.addEventListener('click', async function () {
+      clear();
+      var source = file.files[0], id = revision;
+      if (!source) return;
+      button.disabled = true;
+      try {
+        if (!root.value || !root.validity.valid) throw new Error('最低键应为 0 至 103 的整数');
+        var options = {root: Number(root.value)};
+        if (unit.value !== 'auto') {
+          if (!(length.valueAsNumber > 0)) throw new Error('音长应大于 0');
+          options[unit.value] = length.valueAsNumber;
+        }
+        var raw = await readFileAsBytes(source);
+        if (id !== revision) return;
+        var songs = window.SkyCore.readSky(raw);
+        var bytes = window.SkyCore.skyToMidi(songs, options);
+        link.href = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}));
+        link.download = baseName(source.name) + '-restored.mid';
+        link.hidden = false;
+        status.textContent = (songs.length > 1 ? '多曲目琴谱，仅还原第一首。' : '') + link.download;
+      } catch (e) {
+        if (id === revision) status.textContent = errorText(e);
+      } finally {
+        if (id === revision) button.disabled = false;
+      }
+    });
+  })();
 
   /* ---------- 简谱预览（按需） ---------- */
 
@@ -1171,6 +1250,10 @@ input[type="text"]:focus, input[type="number"]:focus, select:focus {
       if (state.renderSong !== song) return;
       var canvas = document.createElement('canvas');
       try {
+        // Keep the original settings even if controls changed since conversion.
+        if (!song.rhythm) song.rhythm = window.SkyCore.readRhythm(state.bytes, song.conversionOpts);
+        if (!song.notes) song.notes = song.source.map(function (n) { return [n.time, n.layer, n.key]; });
+        opts.rhythm = song.rhythm;
         var count = 0;
         for (var format of modes) {
           var label = format === 'numbers' ? '简谱' : '格子谱';

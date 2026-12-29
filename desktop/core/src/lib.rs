@@ -1,13 +1,14 @@
 //! Conversion between standard MIDI and SkyStudio data, independent of UI and file system.
 mod convert;
+pub mod layout;
 pub mod midi;
 mod parts;
 pub mod timing;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 use anyhow::{Context, Result, bail, ensure};
 pub use convert::{
-    Mapping, Report, convert, convert_midi, directions, fold, pick_transpose, select_melody,
-    virtual_pair,
+    Mapping, Report, convert, convert_midi, directions, fold, pick_transpose, read_rhythm,
+    select_melody, virtual_pair,
 };
 pub use midi::to_midi;
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,10 @@ pub struct Options {
     #[serde(alias = "maxPoly")]
     pub max_poly: usize,
     pub grid: f64,
+    #[serde(alias = "lowDrift")]
+    pub low_drift: bool,
+    #[serde(alias = "includeRhythm")]
+    pub include_rhythm: bool,
     pub bpm: Option<f64>,
     #[serde(alias = "pitchLevel")]
     pub pitch_level: i32,
@@ -63,6 +68,8 @@ impl Default for Options {
             transpose: "auto".into(),
             max_poly: 0,
             grid: 0.25,
+            low_drift: false,
+            include_rhythm: false,
             bpm: None,
             pitch_level: 0,
             virtual_notes: false,
@@ -113,6 +120,12 @@ struct Event {
     key: String,
 }
 
+fn validate_metadata(pitch: i32, bits: i32) -> Result<()> {
+    ensure!((0..12).contains(&pitch), "定调应为 0 至 11");
+    ensure!(bits > 0, "每页拍数必须大于 0");
+    Ok(())
+}
+
 pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
     ensure!(song.bpm.is_finite() && song.bpm > 0., "BPM 必须大于 0");
     ensure!(
@@ -121,10 +134,9 @@ pub fn encode(song: &Song, o: &Options) -> Result<Vec<u8>> {
             .all(|&(t, k, layer)| t >= 0 && k < 15 && layer <= 9),
         "音符时间、键位或声部超出范围"
     );
-    ensure!(
-        (0..12).contains(&song.pitch_level) && o.bits_per_page > 0,
-        "定调或每页拍数无效"
-    );
+    validate_metadata(song.pitch_level, o.bits_per_page)?;
+    ensure!(!song.notes.is_empty(), "琴谱中没有音符");
+    ensure!(song.notes.is_sorted_by_key(|n| n.0), "音符时间必须递增");
     let sheet = Sheet {
         name: &song.name,
         author: &song.author,
@@ -190,10 +202,31 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
     ensure!(!items.is_empty(), "琴谱中没有曲目");
     let mut songs = vec![];
     for v in items {
-        ensure!(
-            !v["isEncrypted"].as_bool().unwrap_or(false),
-            "无法读取加密琴谱"
-        );
+        if let Some(flag) = v.get("isEncrypted") {
+            ensure!(
+                !flag.as_bool().context("isEncrypted 应为布尔值")?,
+                "无法读取加密琴谱"
+            );
+        }
+        // Absent fields have historical defaults. Invalid fields are not absent.
+        let integer = |key: &str, default: i32| -> Result<i32> {
+            let Some(x) = v.get(key) else {
+                return Ok(default);
+            };
+            x.as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .or_else(|| {
+                    if strict {
+                        None
+                    } else {
+                        x.as_str()?.parse().ok()
+                    }
+                })
+                .with_context(|| format!("{key} 应为有效整数"))
+        };
+        let pitch_level = integer("pitchLevel", 0)?;
+        let bits = integer("bitsPerPage", 16)?;
+        validate_metadata(pitch_level, bits)?;
         let bpm = match v.get("bpm") {
             None => 300.,
             Some(x) => x
@@ -251,11 +284,11 @@ fn parse(raw: &[u8], strict: bool) -> Result<Vec<(Song, i32)>> {
             Song {
                 name: v["name"].as_str().unwrap_or_default().into(),
                 author: v["author"].as_str().unwrap_or_default().into(),
-                pitch_level: v["pitchLevel"].as_i64().unwrap_or(0) as i32,
+                pitch_level,
                 bpm,
                 notes,
             },
-            v["bitsPerPage"].as_i64().unwrap_or(16) as i32,
+            bits,
         ));
     }
     Ok(songs)
@@ -323,7 +356,9 @@ pub fn verify(raw: &[u8]) -> Result<serde_json::Value> {
     let mut polyphony = 0;
     for group in song.notes.chunk_by(|a, b| a.0 == b.0) {
         events += 1;
-        polyphony = polyphony.max(group.len());
+        // One physical key can occur on several source layers.
+        let keys = group.iter().fold(0u16, |bits, n| bits | (1 << n.1));
+        polyphony = polyphony.max(keys.count_ones());
     }
     let keys = song
         .notes

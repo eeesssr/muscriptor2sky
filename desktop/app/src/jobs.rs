@@ -33,7 +33,7 @@ pub struct Job {
     pub folder: Option<PathBuf>,
     pub opts: Options,
     pub ppq: i32,
-    pub length: f64,
+    pub length: core::midi::NoteLength,
     pub verify: bool,
     pub preview: bool,
     pub png: bool,
@@ -158,7 +158,7 @@ impl Job {
         let mut detail = String::new();
         let mut warning = false;
         let mut summary;
-        let (songs, tempo) = if reverse {
+        let (songs, tempo, rhythm) = if reverse {
             let songs = core::decode(&data)?;
             if !confirmed && songs.len() > 1 {
                 return Ok(None);
@@ -170,18 +170,25 @@ impl Job {
                 number(60000. / s.bpm)
             );
             if !self.png_only {
-                let bytes = core::to_midi(s, self.opts.root, self.ppq, self.length)?;
+                use core::midi::NoteLength;
+                let bytes =
+                    core::midi::to_midi_with_length(s, self.opts.root, self.ppq, self.length)?;
+                let length = match self.length {
+                    NoteLength::Auto => "自动（四分之一谱面拍，至少 100 ms，同键重奏截短）".into(),
+                    NoteLength::Milliseconds(ms) => format!("{ms} ms"),
+                    NoteLength::Beats(b) => format!("{b} 拍"),
+                };
                 paths.push(write_file(input, &dest, &bytes, self.gui, self.force)?);
                 detail.push_str(&format!(
-                    "琴谱 → MIDI    {summary}\nPPQ {}   音长 {} 拍\n",
-                    self.ppq, self.length
+                    "琴谱 → MIDI    {summary}\nPPQ {}   音长 {length}\n",
+                    self.ppq
                 ));
                 if songs.len() > 1 {
                     detail.push_str("多曲目琴谱只还原第一首，图片包含所有曲目。\n");
                     warning = true;
                 }
             }
-            (songs, None)
+            (songs, None, None)
         } else {
             let (song, r) = core::convert(&data, &self.opts, &basename(input))?;
             let tempo = tempo_label(&r.tempo);
@@ -204,6 +211,15 @@ impl Job {
                 r.unit, self.opts.root, self.opts.root + 24, song.pitch_level,
                 r.src, r.drums, r.exact, r.octave, r.snapped, r.merged, r.dropped,
                 r.virtual_count, 100. * r.playable as f64 / r.melody as f64, r.kept, r.melody
+            ));
+            detail.push_str(&format!(
+                "量化后网格对齐的最大偏差 {} ms{}\n",
+                r.max_drift_ms,
+                if self.opts.low_drift && self.opts.grid > 0. {
+                    "（低漂移）"
+                } else {
+                    ""
+                }
             ));
             if !r.grid_ok {
                 warning = true;
@@ -230,7 +246,7 @@ impl Job {
                 }
                 paths.push(out);
             }
-            (vec![song], Some(tempo))
+            (vec![song], Some(tempo), Some(r.rhythm))
         };
         if songs[0].has_parts() {
             let notes = &songs[0].notes;
@@ -258,6 +274,7 @@ impl Job {
                             numbers,
                             &self.opts.name,
                             tempo.as_deref(),
+                            rhythm.as_ref(),
                             |png, total| {
                                 pages += 1;
                                 let p = if total > 1 || songs.len() > 1 {

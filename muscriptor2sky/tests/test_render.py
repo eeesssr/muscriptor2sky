@@ -145,7 +145,7 @@ def test_render_options_defaults():
     o = RenderOptions()
     assert o.mode == "keys"
     assert o.scale > 0
-    assert o.beats_per_bar == 4
+    assert o.beats_per_bar is None
 
 
 # ============================================================ 渲染
@@ -365,7 +365,8 @@ def test_mobile_png_keeps_every_row(tmp_path):
             assert got.width == width
             assert got.height > 3000
             assert got.size == want.size
-            assert got.tobytes() == want.tobytes()
+            assert got.mode == "L" and want.mode == "RGB"
+            assert got.convert("RGB").tobytes() == want.tobytes()
 
 
 def test_mobile_png_one_file_per_song(tmp_path):

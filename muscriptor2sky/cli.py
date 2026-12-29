@@ -55,11 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--transpose", default="auto", choices=("auto", "none"),
         help="auto 自动移调到 C 大调 | none 保持原调（默认 auto）",
     )
+    ap.add_argument("--low-drift", action="store_true", help="按绝对时间减小网格累计漂移，grid=0 时无效")
     ap.add_argument("--grid", type=float, default=0.25, help="量化网格（拍），0 保留原始毫秒时间，默认 0.25")
     ap.add_argument("--max-poly", type=int, default=0, help="同时发音上限，0=不限，默认 0")
     ap.add_argument("--verify", action="store_true", help="按 SkyStudio 谱面规范回读自检")
     ap.add_argument("--ppq", type=int, default=480, help="反向模式 MIDI 的 ppq，默认 480")
-    ap.add_argument("--note-len", type=float, default=0.25, help="反向模式音符长度（拍），默认 0.25")
+    duration = ap.add_mutually_exclusive_group()
+    duration.add_argument("--note-len", type=float, help="反向转换指定音长（谱面拍），默认自动保护短音")
+    duration.add_argument("--note-ms", type=float, help="反向转换指定音长（毫秒），遇同键重奏截短")
     ap.add_argument(
         "--preview", action="store_true",
         help="额外打印简谱预览（默认不打印；要看看前几个音时才加）",
@@ -88,10 +91,10 @@ def main(argv=None) -> int:
         return 1
 
 
-def _export_png(source, out, args, tempo=None):
+def _export_png(source, out, args, tempo=None, rhythm=None):
     try:
         from .render import RenderOptions, read_sky, save_sheet
-        written = save_sheet(read_sky(source), RenderOptions(mode=args.mode, tempo=tempo),
+        written = save_sheet(read_sky(source), RenderOptions(mode=args.mode, tempo=tempo, rhythm=rhythm),
                              base_path=out, force=args.force, source=source)
     except (RuntimeError, OSError, ValueError) as exc:
         print("[图片] 导出失败: %s" % exc, file=sys.stderr)
@@ -118,6 +121,7 @@ def _convert(args) -> int:
     out = args.out or os.path.splitext(args.input)[0] + ".txt"
     if not out.lower().endswith(".txt"):
         out += ".txt"
+    args.include_rhythm = args.png
     notes, info = convert_file(args.input, out, args)
 
     st = info["stat"]
@@ -159,6 +163,8 @@ def _convert(args) -> int:
             "[主旋律] %d/%d 保留（%.1f%%）"
             % (md["kept"], md["total"], md["rate"])
         )
+    if "max_drift_ms" in info:
+        print("量化后网格对齐的最大偏差 %d ms" % info["max_drift_ms"])
     if info["grid_ok"]:
         print("时间网格: 谱面每格 %d ms  [间隔校验通过]" % info["unit_ms"])
     else:
@@ -198,7 +204,7 @@ def _convert(args) -> int:
             print("[格式自检] 建议：加 --grid 0.25 重试，或用 --bpm 指定更规整的速度")
         else:
             print("[格式自检] 格式与时间网格检查通过")
-    return _export_png(out, out, args, info["tempo"]) if args.png else 0
+    return _export_png(out, out, args, info["tempo"], info.get("rhythm")) if args.png else 0
 
 
 if __name__ == "__main__":

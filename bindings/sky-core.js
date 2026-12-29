@@ -32,7 +32,7 @@
 
   const value = (op, args, data) => call(op, args, data).result;
   const about = value('about');
-  const DEFAULTS = { ppq: 480, noteLen: 0.25, fileName: null };
+  const DEFAULTS = { ppq: 480, noteLen: null, noteMs: null, fileName: null };
   for (const [key, v] of Object.entries(about.defaults)) {
     DEFAULTS[key.replace(/_([a-z])/g, (_, c) => c.toUpperCase())] = v === '' ? null : v;
   }
@@ -74,7 +74,7 @@
     if (!songs || !songs.length) throw new Error('琴谱里没有任何曲目');
     const o = options(opts);
     const s = songs[0];
-    return call('skyToMidi', [s.notes, s.bpm == null ? 300 : s.bpm, o.root, o.ppq, o.noteLen]).bytes;
+    return call('skyToMidi', [s.notes, s.bpm == null ? 300 : s.bpm, o.root, o.ppq, o.noteLen, o.noteMs]).bytes;
   }
 
   // Compatibility utilities used by external callers of the 1.x API.
@@ -96,12 +96,15 @@
     MAJOR_STEPS: about.steps, DEGREE_NAMES: about.degrees, BEAT_SUBDIVISION: 16,
     convert, writeSky, skyToMidi, pickTranspose, utf16le,
     readMidi: bytes => value('readMidi', undefined, bytes),
+    readRhythm: (bytes, opts) => value('readRhythm', options(opts), bytes),
     midiToSky: (midi, opts) => value('midiToSky', [midi, options(opts)]),
     readSky: bytes => value('readSky', undefined, bytes),
     skyrParse: bytes => value('verify', undefined, bytes),
     writeMidiFile: (events, ppq, program = 0, tempo = 500000) =>
       call('writeMidi', [events, ppq, program, tempo]).bytes,
     preview: notes => value('preview', (notes || []).map(n => [n.time, n.key, n.layer == null ? 1 : n.layer])),
+    layoutAxis: (times, bpm, split, rhythm, bar) =>
+      value('axis', [times, bpm, split, rhythm || null, bar || null]),
     buildKeys: (root = 60, count = 15) => value('keys', [root, count]),
     keyId: (index, layer = 1) => layer + 'Key' + index,
     gridCompatible: (times, bpm) => Number.isFinite(bpm) && value('gridCompatible', [times, bpm]),

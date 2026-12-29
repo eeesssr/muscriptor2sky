@@ -62,6 +62,7 @@ class Midi:
     drums: int = 0
     ntracks: int = 0
     track_names: List[str] = field(default_factory=list)
+    meters: List[Tuple[int, int, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -98,8 +99,9 @@ def _unpack(result, source: Union[bytes, Midi], opts: dict) -> Tuple[List[SkyNot
             info["tempo"] = _legacy_tempo(source, opts.get("bpm"))
         info["range"] = tuple(info["range"])
         for camel, snake in (("unitMs", "unit_ms"), ("timeUnitBeats", "time_unit_beats"),
-                             ("gridOk", "grid_ok"), ("pitchLevel", "pitch_level")):
-            info[snake] = info.pop(camel)
+                             ("maxDriftMs", "max_drift_ms"), ("gridOk", "grid_ok"), ("pitchLevel", "pitch_level")):
+            if camel in info:
+                info[snake] = info.pop(camel)
     notes = [SkyNote(n["time"], n["key"], n["layer"], n["srcPitch"], n["how"])
              for n in result["notes"]]
     return notes, info
@@ -137,6 +139,7 @@ def _parse_midi(data: bytes) -> Midi:
     m = _value("readMidi", data=data)
     m["notes"] = [Note(**n) for n in m["notes"]]
     m["tempos"] = list(map(tuple, m["tempos"]))
+    m["meters"] = list(map(tuple, m.get("meters", [])))
     return Midi(**m)
 
 
@@ -166,7 +169,9 @@ def read_sky(path: str) -> List[dict]:
 
 
 def sky_to_midi(path: str, out: str, args) -> dict:
-    info, midi = _call("reverse", [args.root, args.ppq, args.note_len], Path(path).read_bytes())
+    length = getattr(args, "note_len", None)
+    ms = getattr(args, "note_ms", None)
+    info, midi = _call("reverse", [args.root, args.ppq, length, ms], Path(path).read_bytes())
     with output_file(out, source=path, force=getattr(args, "force", False)) as f:
         f.write(midi)
     return info

@@ -1,4 +1,4 @@
-m2sky 2.2.1
+m2sky 2.2.2
 MIT License
 
 Copyright (c) 2026 eeesssr

@@ -1,4 +1,4 @@
-# 网页版 API · m2sky 2.2.1
+# 网页版 API · m2sky 2.2.2
 
 `web/sky-core.js` 是包含 Rust WebAssembly 模块的经典脚本。`tools/build_web.py` 从 `desktop/core`、`bindings/lib.rs` 和 `bindings/sky-core.js` 构建它。运行时不需要额外请求 WASM 文件，支持 `file://` 和 Node。加载时同步初始化，失败时网页展示错误提示。
 
@@ -17,6 +17,7 @@ fs.writeFileSync(result.fileName, result.bytes);
 
 | 成员 | 签名 | 说明 |
 |---|---|---|
+| `readRhythm` | `(bytes, opts) -> Rhythm` | 按原转换参数计算排版拍位，不重复进行旋律搜索 |
 | `readMidi` | `(bytes: Uint8Array) -> Midi` | 解析标准 MIDI |
 | `midiToSky` | `(midi: Midi, opts: Opts) -> {notes: SkyNote[], info: Info}` | 核心转换 |
 | `writeSky` | `(notes, opts, info) -> {bytes: Uint8Array, text: string}` | 生成 SkyStudio 谱面字节 |
@@ -46,10 +47,13 @@ fs.writeFileSync(result.fileName, result.bytes);
 | `encoding` | 'utf-16' 或 'utf-8' | 'utf-16' | `--encoding` |
 | `root` | int | 60 | `--root` |
 | `transpose` | 'auto' 或 'none' | 'auto' | `--transpose` |
+| `lowDrift` | boolean | false | `--low-drift`，仅作用于非零拍格 |
 | `grid` | number | 0.25 | `--grid` |
 | `maxPoly` | int | 0 | `--max-poly` |
 | `ppq` | int | 480 | `--ppq` |
-| `noteLen` | number | 0.25 | `--note-len` |
+| `noteLen` | number 或 null | null | `--note-len`，按谱面拍还原 |
+| `noteMs` | number 或 null | null | `--note-ms`，按毫秒还原 |
+| `includeRhythm` | boolean | false | 请求 `info.rhythm` 供导图使用 |
 | `fileName` | string 或 null | null | `-o`（仅用于生成默认输出名） |
 
 ### 转换约定
@@ -64,18 +68,21 @@ fs.writeFileSync(result.fileName, result.bytes);
 - `readMidi` 以原始轨号为索引返回 `track_names`，未命名的轨道对应空字符串。分步调用 `midiToSky` 时请保留此数组和每个音符的 `track`。
 - `convert` 和 `midiToSky` 识别成对的旋律轨与和弦轨，分别返回 `layer = 1` 和 `layer = 2`。单轨或无法确定分工时维持单层。双声部 `preview` 分别标明两个声部，`skyToMidi` 将只有第 1、2 层且均有音符的谱面写成两条具名轨道。
 - `readSky` 保留 0–9 的声部编号，省略前缀时为 1。反向 MIDI 将 1–9 映射到通道 0–8，0 映射到通道 10。
+- `skyToMidi` 的 `noteMs` 和 `noteLen` 互斥。两者省略时取 0.25 谱面拍与 100 毫秒中的较大者。自动和毫秒模式在同声部同键重奏时截短。两个不同起音若映射到同一 tick，请提高 PPQ。
+- `pitchLevel` 必须在 0 至 11 之间，`bitsPerPage` 必须为正的 32 位有符号整数，`isEncrypted` 应为布尔值。自检拒绝类型错误和越界值。
+- `writeSky` 拒绝空谱和时间倒序的列表。自检的最大复音按同刻不同物理键统计。
 - `skyrParse` 校验每首曲目并返回首曲统计。时间必须是非负整数毫秒。Type 2 MIDI 需要先拆成独立文件。
 
 ## 数据结构
 
-    Midi      = { notes: Note[], ppq: int, tempos: [tick, us][], drums: int, ntracks: int, track_names: string[] }
+    Midi      = { notes: Note[], ppq: int, tempos: [tick, us][], meters: [tick, numerator, denominator][], drums: int, ntracks: int, track_names: string[] }
     Note      = { start: int, dur: int, pitch: int, vel: int, ch: int, track: int }
     SkyNote   = { time: int, key: int, layer: int, srcPitch: int, how: string }
     Song      = { name, author, bpm, bitsPerPage, pitchLevel, notes: [ms, layer, idx][] }
     Info      = { transpose, bpm, tempo: { initial, min, max, forced }, unitMs,
                   range: [lo, hi], stat: {...}, drums, src,
                   playability, melody: { total, kept, rate }, pitchLevel, gridOk,
-                  timeUnitBeats }
+                  timeUnitBeats, maxDriftMs, rhythm?: { beats: number[], meters: [beat, numerator, denominator][] } }
     Verify    = { name, encoding, noteCount, eventCount, polyphony, durationMs, keysUsed }
 
 `stat` 的键与 Python 完全一致：`exact / octave / snapped / merged / dropped`，虚音模式下多一个 `virtual`。
@@ -93,13 +100,11 @@ node --test web/tests/core.test.js
 
 ## 图片导出（sky-render.js）
 
-`sky-render.js` 是 `muscriptor2sky/render.py` 的 JavaScript 移植，
-负责把琴谱画成图片。它**不参与**逐字节比对（PNG 没法逐字节比），
-但**布局算法**照搬 Python 版：同样的输入应得到同样尺寸、同样排布。
+先加载同一版本的 `sky-core.js`，再加载 `sky-render.js`。时间轴、起音列和 MIDI 小节由 Rust 统一计算，JavaScript 负责分页、Canvas 绘制与 PNG 编码。Node 中直接导入 `sky-render.js` 会自动加载相邻的核心脚本。
 
 | 导出 | 签名 | 说明 |
 |---|---|---|
-| `buildGrid` | `(song) -> Grid` | 摊到时间网格；最小格取时间戳整数 gcd |
+| `buildGrid` | `(song, rhythm?, barOverride?) -> Grid` | 由 MIDI 拍位或 TXT 时间间隔决定起音列与小节 |
 | `plan` | `(song, opts) -> Plan` | 纯计算，算出尺寸与分页，**不碰 canvas** |
 | `drawPage` | `(canvas, song, plan, pageIndex) -> void` | 复用画布绘制一页，编号从 0 开始 |
 | `renderSong` | `(song, opts) -> HTMLCanvasElement[]` | 需要浏览器环境 |
@@ -120,7 +125,11 @@ Chrome 的 DevTools 协议跑一遍（见 `web/tests/browser.md`）。
 
 将转换结果的 `info.tempo` 作为 `opts.tempo` 传给渲染器可在图头标明演奏速度。单独读取 TXT 无法还原 MIDI 的变速信息，图片仅标注每格的近似毫秒数。
 
-图片先用整数时间差计算网格。时间单位小于 50 ms 且典型间隔至少为格长的四倍时会压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
+默认不返回 `info.rhythm`。可在转换时指定 `includeRhythm: true`，或在首次导图时用 `SkyCore.readRhythm(bytes, opts)` 延迟计算并复用时间轴。请保留转换时的原始参数。
+
+显式请求排版数据后，传入 `SkyRender.plan(song, {tempo: result.info.tempo, rhythm: result.info.rhythm})` 可按 MIDI 拍位和拍号绘制小节，显式 `beatsPerBar` 可覆盖为固定四分音符数。`rhythm.beats` 与不同的起音逐一对应，单位为四分音符。`grid.bars` 给出每小节的首个可见列与原始小节编号，`barNumbers` 为各行小节编号。`beatsPerBar` 默认为 `null`，重复调用 `normalizeOpts` 仍跟随 MIDI。`barCols` 仅表示开头拍号下的名义列数，变拍请使用 `grid.bars`。`info.maxDriftMs` 是按拍量化后对齐 TXT 网格的最大偏差。
+
+仅有 TXT 时，图片先用整数时间差计算网格。细网格会优先尝试恢复符合全部起音的稳定格长，不能恢复时再压缩空列，同一时刻的和弦仍在同一列，不同起音至少相隔一列。每一页使用自己的 `plan.pages[i].height`，`plan.height` 表示最大页高。
 
 ## 隐私
 

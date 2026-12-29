@@ -62,6 +62,11 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await send('Page.navigate', { url: url });
   await sleep(2200);
 
+  await ev(`(() => {
+    window.timelineCalls = 0;
+    const get = SkyCore.readRhythm;
+    SkyCore.readRhythm = function(...args) { ++window.timelineCalls; return get(...args); };
+  })()`);
   // ---- 走真实 UI 流程：注入文件 -> 点转换
   const hex = fs.readFileSync(MIDI).toString('hex');
   await ev('(function(){var hex="' + hex + '";var n=hex.length/2;var u8=new Uint8Array(n);for(var i=0;i<n;i++)u8[i]=parseInt(hex.substr(i*2,2),16);' +
@@ -117,6 +122,10 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   await ev('document.getElementById("preview-box").open = true; ' +
            'document.getElementById("preview-box").dispatchEvent(new Event("toggle"))');
   await sleep(800);
+  if (await ev("window.timelineCalls") !== 0) {
+    console.error("FAIL: 未导图时不应该请求排版数据");
+    process.exitCode = 1;
+  }
   const pvLen2 = await ev('document.getElementById("preview").textContent.length');
   console.log('preview length after expand =', pvLen2);
   if (!(pvLen2 > 0)) { console.log('FAIL: 展开后应生成简谱'); process.exitCode = 1; }
@@ -138,7 +147,15 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   console.log('downloaded png count =', files.length);
   const R = require('../sky-render.js');
   const song = require('../sky-core.js').readSky(reference)[0];
-  const plan = R.plan(song, { scale: 2 });
+  const rhythm = require('../sky-core.js').readRhythm(fs.readFileSync(MIDI));
+  const plan = R.plan(song, { scale: 2, rhythm });
+  // The fixture starts on beat 4 and ends on beat 424.5. MIDI image layout
+  // uses four columns per quarter, while bare TXT uses only wall-clock time.
+  if (plan.totalCols !== 1683 || plan.barNumbers[0] !== 2 || plan.barNumbers[2] !== 3 ||
+      R.plan(song, {scale: 2}).height !== 18352) {
+    console.error('FAIL: MIDI 小节或 TXT 时间网格异常');
+    process.exitCode = 1;
+  }
   const pages = 1;
   if (files.length === 1) {
     const png = fs.readFileSync(path.join(DL, files[0]));
@@ -156,9 +173,6 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     console.log('first few:', files.slice(0, 3).join(', '));
     const sizes = files.map(function (f) { return fs.statSync(path.join(DL, f)).size; });
     console.log('sizes:', sizes.slice(0, 3).join(', '));
-    // 存一张出来看看
-    fs.copyFileSync(path.join(DL, files[0]), path.join(__dirname, 'out-e2e-first.png'));
-    console.log('copied first png');
   }
 
   // Both styles must coexist in the same directory.
@@ -176,12 +190,11 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     process.exitCode = 1;
   } else {
     const num = fs.readFileSync(path.join(numberDir, more[0]));
-    const nplan = R.plan(song, {mode: 'numbers', scale: 2});
+    const nplan = R.plan(song, {mode: 'numbers', scale: 2, rhythm});
     if (num.readUInt32BE(16) !== 708 || num.readUInt32BE(20) !== nplan.height) {
       console.error('FAIL: 数字谱长图尺寸不符');
       process.exitCode = 1;
     }
-    fs.copyFileSync(path.join(numberDir, more[0]), path.join(__dirname, 'out-e2e-numbers.png'));
     console.log('numbers PNG', num.readUInt32BE(16), num.readUInt32BE(20));
   }
 
@@ -232,6 +245,13 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     process.exitCode = 1;
   }
 
+  if (await ev("window.timelineCalls") !== 1) {
+    console.error("FAIL: 同次转换的多次导图应复用排版数据");
+    process.exitCode = 1;
+  }
+  const drift = await ev('document.getElementById("opt-low-drift").checked');
+  if (drift !== false) throw new Error('低漂移必须默认关闭');
+  await ev('document.getElementById("opt-low-drift").click()');
   // 复用同一曲目，确认强制恒速后不再显示原曲变速范围。
   await ev('document.getElementById("opt-bpm").value = "120"');
   await checkFlowerDanceTempo('强制恒速 BPM', '120', false);
@@ -240,6 +260,33 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     process.exitCode = 1;
   }
   await ev('document.getElementById("opt-bpm").value = ""');
+
+  // Check the actual option wiring on a long uniform sequence.
+  const adjusted = await ev(`(async () => {
+    const events = [];
+    for (let i = 0; i <= 1152; i++)
+      events.push([i*480,144,60,90], [i*480+1,128,60,0]);
+    const data = new DataTransfer();
+    data.items.add(new File([SkyCore.writeMidiFile(events,480,0,145631)], "drift.mid"));
+    const input = document.getElementById("file-input");
+    input.files = data.files;
+    input.dispatchEvent(new Event("change"));
+    const button = document.getElementById("convert-btn");
+    const wait = async () => {
+      for(let i=0;i<100 && button.disabled;i++) await new Promise(r=>setTimeout(r,25));
+    };
+    await wait();
+    button.click();
+    await wait();
+    const detail = document.getElementById("detail-line");
+    const fitted = detail.textContent.includes("最大偏差 2 ms");
+    document.getElementById("opt-low-drift").click();
+    button.click();
+    await wait();
+    return fitted && detail.textContent.includes("最大偏差 425 ms");
+  })()`);
+  console.log('low drift on/off:', adjusted);
+  if (adjusted !== true) process.exitCode = 1;
 
   // Exercise the actual UI formatter at the 1% boundary.
   const rates = await ev(`(async () => {
@@ -302,7 +349,40 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   console.log('auto convert and multiple-file guard:', auto);
   if (auto !== true) process.exitCode = 1;
 
-  console.log('page errors:', errs.length ? errs.slice(0, 2) : 'none');
+  const restored = await ev(`(async () => {
+    const picker = document.getElementById('restore-file');
+    const mode = document.getElementById('restore-unit');
+    const duration = document.getElementById('restore-length');
+    const go = document.getElementById('restore-btn');
+    const link = document.getElementById('restore-link');
+    const transfer = new DataTransfer();
+    const sheet = [{bpm:12000,songNotes:[{time:0,key:'1Key0'},{time:70,key:'1Key0'},{time:300,key:'2Key2'}]}];
+    transfer.items.add(new File([JSON.stringify(sheet)],'test.local.txt'));
+    picker.files = transfer.files;
+    picker.dispatchEvent(new Event('change'));
+    const check = async () => {
+      go.click();
+      for(let i=0;i<80 && go.disabled;i++) await new Promise(r=>setTimeout(r,25));
+      if (link.hidden || link.download !== 'test.local-restored.mid') return null;
+      const buf = await (await fetch(link.href)).arrayBuffer();
+      const parsed = SkyCore.readMidi(new Uint8Array(buf));
+      return parsed.notes.map(n=>n.dur/96);
+    };
+    const first = await check();
+    mode.value='noteMs';
+    mode.dispatchEvent(new Event('change'));
+    if(!link.hidden || link.hasAttribute('href')) return 'old link';
+    duration.value = '80';
+    const second = await check();
+    duration.value = '0';
+    duration.dispatchEvent(new Event('input'));
+    go.click();
+    return [first,second,link.hidden];
+  })()`);
+  console.log('TXT restore:', restored);
+  if (JSON.stringify(restored) !== '[[70,100,100],[70,80,80],true]') process.exitCode = 1;
+
+  console.log('page errors:' , errs.length ? errs.slice(0, 2) : 'none');
   if (errs.length) process.exitCode = 1;
   ws.close();
   proc.kill();

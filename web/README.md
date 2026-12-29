@@ -1,123 +1,25 @@
 # muscriptor2sky 网页版
 
-> **这个分支是自动生成的，请不要直接在这里修改。**
-> 源码在 [`main`](https://github.com/eeesssr/muscriptor2sky) 分支的 `web/` 目录，
-> 每次网页或 Rust 内核有改动，GitHub Actions 会自动把它发布到这里。
-> 在这里提交的任何改动，下次部署都会被覆盖。
+[打开在线版](https://eeesssr.github.io/muscriptor2sky/) · [更新日志](CHANGELOG.md) · [JavaScript API](API.md) · [源码](https://github.com/eeesssr/muscriptor2sky/tree/main/web)
 
-在线使用：**https://eeesssr.github.io/muscriptor2sky/**
+[下载离线版 2.2.2](https://github.com/eeesssr/muscriptor2sky/releases/download/desktop-v2.2.2/m2sky-web-2.2.2.zip)，解压后打开 `index.html`，保留同目录的脚本。转换和绘图都在浏览器中完成，在线版首次加载和更新时会请求站点资源。
 
----
+## MIDI 转光遇琴谱
 
-## 2.2.1 更新日志（2026-12-28）
+选择或拖入一个 MIDI，点「转换」→「下载 .txt」。手机可以把在线版添加到主屏幕。
 
-「导出图片」新增「格子谱+简谱」。默认下载 `曲名_格子谱.png` 和 `曲名_简谱.png`。分页时各自从 1 开始编号。若浏览器拦截连续下载，可点击下方对应的文件名保存。
+- **双图**　在「导出图片」选择「格子谱+简谱」。默认每行 8 格，勾选「每 8 行分页」可分张下载。浏览器拦截连续下载时，可点文件名保存。
+- **节奏**　长曲逐渐错拍时可勾选「减少长曲累计漂移」。网格设为 0 则保留原始起音到毫秒，可能产生兼容性提示。
+- **声部**　建议将两条 MIDI 轨命名为 `Melody` 和 `Chords`。复音上限 1 表示每次只按一键，只有伴奏起音时仍会保留一键。
 
-## 2.2.0 更新日志（2026-12-25）
+## TXT 还原 MIDI
 
-- 导入 MIDI 时自动识别旋律轨和和弦轨。建议将轨道命名为「旋律」和「和弦」或 `Melody` 和 `Chords`。单轨或分工不明确时保持单层。
-- 下载的 TXT 用 `1Key` 标记旋律、`2Key` 标记和弦。转换详情显示音符数，展开简谱预览或选择数字谱图片可查看两个声部。
-- 在「高级选项」中勾选「导入单个 MIDI 后自动转换」，下次选取或拖入 MIDI 即可看到转换结果。默认关闭，浏览器允许本地存储时会记住选择。下载仍需手动点击。一次拖入多个文件时会提示改用桌面版。
-- 离线包可直接打开 `index.html`，页脚应显示 v2.2.0。
+展开「从 SkyStudio TXT 还原 MIDI」，选择琴谱和音长，点「生成 MIDI」→「下载 MIDI」。多曲目文件只还原第一首。
 
-## 2.1.0 更新日志（2026-12-21）
+音长可选自动、毫秒或谱面拍。自动使用 0.25 谱面拍和 100 毫秒中的较大值。自动和毫秒模式遇同声部同键重奏会提前收音。
 
-- 转换结果和图片显示 MIDI 速度。变速曲显示起始速度，转换详情列出速度范围。TXT 计时方式保持不变。
-- 页面和离线缓存使用同一版本的脚本，修复升级后导图可能失败的问题。生成长图后也可以手动保存。
+## 开发
 
-## 2.0.2 更新日志（2026-12-20）
+请修改 `main` 分支的 `web/` 目录。`gh-pages` 由工作流生成。离线脚本 `sky-core.js` 内嵌 Rust/WASM，`sky-render.js` 使用共用时间轴和 Canvas 绘图。测试方法见[浏览器测试说明](https://github.com/eeesssr/muscriptor2sky/blob/main/web/tests/browser.md)。
 
-修复低百分比显示，隐藏标题时仍可保留图例。新版 WASM 保留声部，拒绝混合独立的 Type 2 MIDI 轨道，校验全部曲目与非负整数毫秒。离线应用更新后请刷新一次。
-
-## 2.0.1 更新日志（2026-12-20）
-
-和桌面版、Python、Skill 共用 Rust 内核。WASM 嵌入 `sky-core.js`，保留双击打开、PWA 离线使用和原有同步 API。首次更新请联网刷新页面，核对页脚版本。
-
-## 1.7.1_web 更新日志（2026-12-20）
-
-- 每行最多 8 格，默认每首生成一张 PNG。长图分段绘制，减少手机浏览器的画布占用。需要多张图片时勾选「每 8 行分页」。
-
-## 1.7.0_web 更新日志（2026-12-19）
-
-- 跟随 MIDI 变速，避免长段等分音符出现零间隔或双倍间隔。时间网格设为 0 时只做毫秒取整，无法通过网格校验时显示提示。
-- 高级选项增加三连音、四键上限、最低键音高和强制恒速。留空 BPM 会保留曲中速度变化。
-- 合并同一时刻的重复键后再限制复音。旋律和伴奏共用吸附方向，实验性虚音也遵守复音上限。
-- 预览复用转换结果。图片逐页生成，按内容调整每页高度，压缩细网格的空列。更新离线缓存版本。
-
-## 这是什么
-
-把 MIDI 文件转成光遇（Sky: Children of the Light）15 键琴谱的工具，
-输出 SkyStudio 能直接读的 `.txt`。
-
-**全程在浏览器里完成，文件不会上传到任何服务器。**
-首次加载和更新 PWA 会请求站点资源，转换和绘图只使用本地数据。
-
-## 怎么用
-
-1. 浏览器打开 https://eeesssr.github.io/muscriptor2sky/
-2. 把 `.mid` 拖进虚线框（手机上是点一下选文件）
-3. 点「转换」
-4. 点「下载 .txt」
-
-得到的 `.txt` 直接导入 SkyStudio 或各种光遇弹琴工具即可。
-
-手机上还可以「添加到主屏幕」，装成 App 用（PWA，支持离线）。
-
-## 目录说明
-
-| 文件 | 说明 |
-|---|---|
-| `index.html` | 页面本体（HTML + CSS + JS 全在一个文件里，无外部依赖） |
-| `sky-core.js` | 由 `tools/build_web.py` 生成，包含 WASM、加载器与 JS 接口 |
-| `sky-render.js` | 图片导出，是 `render.py` 的 JavaScript 移植（Canvas 绘制） |
-| `sw.js` | Service Worker，负责离线缓存 |
-| `manifest.webmanifest` | PWA 清单 |
-| `API.md` | 核心的接口契约 |
-| `.nojekyll` | 关闭 Jekyll 处理，让静态文件原样发布 |
-
-## 与命令行版的关系
-
-网页版和命令行版跑的是**同一套算法**，输出**逐字节相同**。
-
-这不是靠人工核对保证的，而是靠自动化的交叉校验：
-
-- `tools/gen_fixtures.py` 通过 Python 绑定校验 13 个基准夹具、124 个用例，
-  覆盖白键、黑键、音域越界、复音限制、同键合并、变速、无 tempo、
-  极密十六分音符、空 MIDI 等分支
-- `web/tests/core.test.js` 用 Node 内置测试器逐字节比对，并独立核对起音时间和键位。
-
-所以你在网页上得到的谱面，和本地跑命令行得到的是完全一样的文件。
-
-## 导出图片
-
-转完之后除了下载 `.txt`，还能直接导出图片 —— 手机相册就能看，
-不用装 SkyStudio，也不用截图。
-
-两种版式：
-
-- **键位谱**：每个时刻一个 5×3 方格，亮格就是要按的键。
-  5×3 就是游戏里 15 键乐器的真实排布，不用认简谱也能照着弹。
-- **数字谱**：竖排简谱数字 `1-7 / 1'-7' / 1''`。
-
-两种版式都默认每行 8 格，整首一张竖向长图。可勾选「每 8 行分页」手动切换为多张。
-
-`sky-render.js` 是 `render.py` 的移植。PNG 没法逐字节比对，但**布局算法**
-照搬 Python 版 —— `web/tests/render.test.js` 里有一组断言，直接比对
-「同样输入下 JS 算出的画布尺寸必须等于 Python 版」。
-
-## 用命令行
-
-需要批量处理或者写脚本时，用 [`main`](https://github.com/eeesssr/muscriptor2sky) 分支的命令行版：
-
-```bash
-git clone https://github.com/eeesssr/muscriptor2sky.git
-cd muscriptor2sky
-python -m pip install -e .
-python -m muscriptor2sky song.mid -n "曲名" -a "作者" --verify
-```
-
-## 许可
-
-[MIT](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
-
-本项目只做格式转换，不附带任何乐谱。转谱他人作品请自行取得授权。
+[MIT 许可](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)

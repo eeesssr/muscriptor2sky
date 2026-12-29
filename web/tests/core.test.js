@@ -653,7 +653,9 @@ test('DEFAULTS 必须与 web/API.md 的参数表一致', () => {
   assert.strictEqual(D.grid, 0.25);
   assert.strictEqual(D.maxPoly, 0);
   assert.strictEqual(D.ppq, 480);
-  assert.strictEqual(D.noteLen, 0.25);
+  assert.strictEqual(D.noteLen, null);
+  assert.strictEqual(D.noteMs, null);
+  assert.equal(D.includeRhythm, false);
   assert.strictEqual(D.bpm, null);
   assert.strictEqual(D.name, null);
   assert.strictEqual(D.author, null);
@@ -733,4 +735,44 @@ test('拒绝独立曲目 MIDI、负小数和后续曲目越界键', () => {
   for (const data of [[song(-0.5,'1Key0')], [song(0,'1Key0'), song(0,'1Key16')]]) {
     assert.throws(() => S.skyrParse(S.utf16le(JSON.stringify(data))));
   }
+});
+
+test('三连音半格、强制同速、低漂移和编码自检', () => {
+  const S = core();
+  function midi(ticks, us) {
+    return S.writeMidiFile(ticks.flatMap(t=>[[t,144,60,90],[t+1,128,60,0]]),480,0,us);
+  }
+  assert.deepEqual(S.convert(midi([400,480],600000),{grid:1/3}).notes.map(n=>n.time),[400,600]);
+  for (const bpm of [null,100])
+    assert.deepEqual(S.convert(midi([22,23],600000),{grid:0,bpm}).notes.map(n=>n.time),[28,29]);
+  const data = midi(Array.from({length:1153},(_,i)=>480*i),145631);
+  const straight = S.convert(data), fitted = S.convert(data,{lowDrift:true});
+  assert.equal(straight.info.maxDriftMs,425);
+  assert.ok(fitted.info.gridOk && fitted.info.maxDriftMs<=12);
+  assert.equal(fitted.notes.length,1153);
+  assert.throws(()=>S.writeSky([]),/没有音符/);
+  assert.throws(()=>S.writeSky([{time:10,key:2},{time:0,key:2}]),/时间/);
+  const sheet=S.writeSky([{time:0,key:1,layer:1},{time:0,key:1,layer:2}]);
+  assert.equal(S.skyrParse(sheet.bytes).polyphony,1);
+});
+
+test('TXT 不带整曲排版数组，延迟计算与随转换显式请求一致', () => {
+  const S=core();
+  const data=S.writeMidiFile([[400,144,60,80],[420,128,60,0],[480,144,60,80],[490,128,60,0]],480);
+  for (const opts of [{grid:0},{grid:1/3,lowDrift:true},{bpm:180}]) {
+    const plain=S.convert(data,opts);
+    assert.ok(!('rhythm' in plain.info));
+    const full=S.convert(data,{...opts,includeRhythm:true});
+    assert.deepEqual(plain.bytes,full.bytes);
+    assert.deepEqual(S.readRhythm(data,opts),full.info.rhythm);
+  }
+});
+test('反向自动音长与毫秒选项不受 TXT 网格速度影响', () => {
+  const S=core(), songs=[{bpm:2400,notes:[[0,1,0],[75,1,0],[300,1,1]]}];
+  const durations = opts => S.readMidi(S.skyToMidi(songs,opts)).notes.map(n=>n.dur*25/480);
+  assert.deepEqual(durations({}),[75,100,100]);
+  assert.deepEqual(durations({noteMs:125}),[75,125,125]);
+  assert.deepEqual(durations({noteLen:0.25}),[6.25,6.25,6.25]);
+  assert.throws(()=>S.skyToMidi(songs,{noteLen:1,noteMs:80}));
+  assert.throws(()=>S.skyToMidi(songs,{noteMs:0}));
 });

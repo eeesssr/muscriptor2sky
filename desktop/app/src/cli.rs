@@ -58,6 +58,9 @@ struct Args {
     /// 量化网格，以拍计，0 保留原始时间
     #[arg(long, default_value_t = 0.25)]
     grid: f64,
+    /// 按绝对时间校准长曲，减少累计漂移（网格为 0 时无效）
+    #[arg(long)]
+    low_drift: bool,
     /// 复音上限，0 不限
     #[arg(long, default_value_t = 0)]
     max_poly: usize,
@@ -67,9 +70,12 @@ struct Args {
     /// 反向转换的 MIDI 分辨率
     #[arg(long, default_value_t = 480)]
     ppq: i32,
-    /// 反向转换的音符长度，单位为拍
-    #[arg(long, default_value_t = 0.25)]
-    note_len: f64,
+    /// 反向转换指定音长（谱面拍），省略时自动保护短音
+    #[arg(long, conflicts_with = "note_ms")]
+    note_len: Option<f64>,
+    /// 反向转换指定毫秒音长，遇同键重奏提前结束
+    #[arg(long)]
+    note_ms: Option<f64>,
     /// 打印简谱
     #[arg(long)]
     preview: bool,
@@ -96,9 +102,9 @@ struct Args {
     /// 每行拍数，优先于列数
     #[arg(long, default_value_t = 0)]
     beats_per_row: usize,
-    /// 每小节拍数
-    #[arg(long, default_value_t = 4)]
-    beats_per_bar: usize,
+    /// 覆盖每小节四分音符数，默认跟随 MIDI 拍号，TXT 默认 4
+    #[arg(long)]
+    beats_per_bar: Option<usize>,
     /// 每张图行数上限，0 为长图
     #[arg(long)]
     max_rows: Option<usize>,
@@ -132,6 +138,8 @@ pub fn run(mut argv: Vec<std::ffi::OsString>) -> anyhow::Result<()> {
             transpose: a.transpose,
             max_poly: a.max_poly,
             grid: a.grid,
+            low_drift: a.low_drift,
+            include_rhythm: a.png || only,
             bpm: a.bpm,
             pitch_level: a.pitch_level,
             virtual_notes: a.virtual_notes,
@@ -143,7 +151,7 @@ pub fn run(mut argv: Vec<std::ffi::OsString>) -> anyhow::Result<()> {
             encoding: a.encoding,
         },
         ppq: a.ppq,
-        length: a.note_len,
+        length: m2sky_core::midi::NoteLength::from_options(a.note_len, a.note_ms)?,
         verify: a.verify,
         preview: a.preview,
         png: a.png,
