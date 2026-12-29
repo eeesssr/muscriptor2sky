@@ -1,6 +1,6 @@
 # m2sky · muscriptor2sky
 
-[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&v=2.2.2)](https://pypi.org/project/muscriptor2sky/)
+[![PyPI](https://img.shields.io/pypi/v/muscriptor2sky.svg?label=PyPI&logo=pypi&logoColor=white&style=flat&cacheSeconds=300&release=222)](https://pypi.org/project/muscriptor2sky/)
 [![Python](https://img.shields.io/pypi/pyversions/muscriptor2sky.svg)](https://pypi.org/project/muscriptor2sky/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/eeesssr/muscriptor2sky/blob/main/LICENSE)
 
